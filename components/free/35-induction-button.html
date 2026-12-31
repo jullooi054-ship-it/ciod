@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>感应<em> · </em>动能钮 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#080808;color:#f2f0e8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.72) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 24%, transparent 74%, rgba(5,5,5,.76) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,190,138,.80);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,190,138);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,190,138,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,190,138,.86)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,190,138,.94);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:22px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}}
+  
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 07 · NO.35</div>
+  <h1>感应<em> · </em>动能钮</h1>
+  <div class="sub">Induction Button — A Coil Wakes Inside Smoked Glass · Canvas 2D</div>
+</header>
+<div class="read">STATE <b id="st">IDLE</b> · FIELD <b id="fd">0.00</b></div>
+<div class="hint"><i></i>移动指针唤醒感应线圈 · 点击蓄能，松手释放一圈动能</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>INDUCTION &amp; KINETIC PULSE · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  function rr(c, x, y, w, h, r) { r = Math.min(r, w/2, h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+  let W = 1, H = 1, DPR = 1, t = 0, last = performance.now();
+  const P = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, on: false, init: false };
+  let pulses = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.init) { P.x = P.px = W * .5; P.y = P.py = H * .5; P.init = true; }
+    if (typeof onResize === 'function') onResize();
+  }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  addEventListener('pointerdown', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; pulses.push({x:e.clientX,y:e.clientY,t0:t}); if (typeof onDown === 'function') onDown(e.clientX, e.clientY); });
+  addEventListener('pointerleave', () => { P.on = false; });
+  
+  const INK = '244,240,228', ACC = '214,190,138', SPR = [];
+  function mkSprite(rgb) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32,32,0,32,32,32); g.addColorStop(0,'rgba('+rgb+',1)'); g.addColorStop(.35,'rgba('+rgb+',.55)'); g.addColorStop(.7,'rgba('+rgb+',.14)'); g.addColorStop(1,'rgba('+rgb+',0)'); x.fillStyle=g; x.fillRect(0,0,64,64); return c; }
+  SPR.push(mkSprite('255,244,214'), mkSprite('224,192,134'), mkSprite('160,116,64'));
+  const S = { hov: 0, press: 0, pressV: 0, charge: 0, charging: false, out: 0, sparkT: 0 };
+  let G = {}, sparks = [];
+  function geo() {
+    const mob = W < 640;
+    const w = Math.min(W * (mob ? .82 : .52), 430), h = mob ? 88 : 102;
+    return { x: W * .5 - w / 2, y: H * .54 - h / 2, w, h };
+  }
+  function onResize() { G = geo(); }
+  function onDown() { if (S.out <= 0) { S.charging = true; S.charge = 0; } }
+  addEventListener('pointerup', e => { if (S.charging) { S.charging = false; S.out = 1; S.pressV = 9; } });
+  addEventListener('pointermove', e => {
+    const hit = e.clientX > G.x - 40 && e.clientX < G.x + G.w + 40 && e.clientY > G.y - 40 && e.clientY < G.y + G.h + 40;
+  });
+  function onResizeCalled() {}
+  function draw(dt) {
+    G = geo();
+    const cx = G.x + G.w / 2, cy = G.y + G.h / 2;
+    const inside = P.on && P.x > G.x && P.x < G.x + G.w && P.y > G.y && P.y < G.y + G.h;
+    if (dt) {
+      S.hov += ((inside ? 1 : 0) - S.hov) * Math.min(1, dt * 9);
+      if (S.charging) { S.charge = Math.min(1, S.charge + dt * 1.15); if (S.charge >= 1) { S.charging = false; S.out = 1; S.pressV = 12; } }
+      if (S.out > 0) { S.out = Math.max(0, S.out - dt * 1.2); if (S.out === 0) S.charge = 0; }
+      S.pressV += (-S.press * 260 - S.pressV * 20) * dt; S.press += S.pressV * dt; S.press = Math.max(-.35, Math.min(.35, S.press));
+      if (S.charge > .3 && !S.charging) S.charge = Math.max(0, S.charge - dt * 1.8);
+      S.sparkT += dt;
+    }
+    const bg = ctx.createRadialGradient(W * .5, H * .5, 0, W * .5, H * .5, Math.max(W, H) * .75);
+    bg.addColorStop(0, '#15130f'); bg.addColorStop(.55, '#0b0a09'); bg.addColorStop(1, '#060605');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // aura
+    const fld0 = Math.min(1, S.hov * .45 + S.charge * .55 + S.out * .7);
+    const au = ctx.createRadialGradient(cx, cy, G.w * .1, cx, cy, G.w * .78);
+    au.addColorStop(0, 'rgba(' + ACC + ',' + (.10 + fld0 * .16).toFixed(3) + ')'); au.addColorStop(.55, 'rgba(' + ACC + ',' + (.02 + fld0 * .04).toFixed(3) + ')'); au.addColorStop(1, 'rgba(' + ACC + ',0)');
+    ctx.fillStyle = au; ctx.fillRect(cx - G.w, cy - G.w, G.w * 2, G.w * 2);
+    // induction arcs around capsule
+    ctx.save(); ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const rad = G.w * (.52 + i * .055 + fld0 * .025);
+      const al = (.10 + fld0 * .38) * (1 - i * .18);
+      ctx.strokeStyle = 'rgba(' + ACC + ',' + al.toFixed(3) + ')'; ctx.lineWidth = i === 0 ? 1.6 : 1;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rad, G.h * (.62 + i * .1), 0, Math.PI * .10, Math.PI * .90); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy, rad, G.h * (.62 + i * .1), 0, Math.PI * 1.10, Math.PI * 1.90); ctx.stroke();
+    }
+    ctx.restore();
+    // spring transform
+    const sc = 1 + S.hov * .012 - S.press * .045 + S.out * .02;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+    // shadows
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 20;
+    rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.fillStyle = '#090807'; ctx.fill(); ctx.restore();
+    // body
+    let bgd = ctx.createLinearGradient(0, G.y, 0, G.y + G.h);
+    bgd.addColorStop(0, '#3b352c'); bgd.addColorStop(.22, '#211d18'); bgd.addColorStop(.72, '#12100d'); bgd.addColorStop(1, '#080706');
+    rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.fillStyle = bgd; ctx.fill();
+    // inner refract bands
+    ctx.save(); rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.clip();
+    let top = ctx.createLinearGradient(0, G.y, 0, G.y + G.h * .5);
+    top.addColorStop(0, 'rgba(255,246,224,.16)'); top.addColorStop(.55, 'rgba(255,246,224,.035)'); top.addColorStop(1, 'rgba(255,246,224,0)');
+    ctx.fillStyle = top; ctx.fillRect(G.x, G.y, G.w, G.h * .5);
+    let bot = ctx.createLinearGradient(0, G.y + G.h * .55, 0, G.y + G.h);
+    bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(1, 'rgba(0,0,0,.46)'); ctx.fillStyle = bot; ctx.fillRect(G.x, G.y + G.h * .5, G.w, G.h * .5);
+    // coil icon area (left inside)
+    const ix = G.x + G.h * .58, iy = cy;
+    for (let k = 0; k < 4; k++) {
+      const rr0 = 7 + k * 6.5 + Math.sin(t * 2.2 + k * .7) * (1.2 + fld0 * 2.4);
+      ctx.strokeStyle = 'rgba(' + ACC + ',' + (.22 + fld0 * .62 - k * .07).toFixed(3) + ')'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(ix, iy, rr0, rr0 * .72, -.35, 0, TAU); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(' + ACC + ',' + (.5 + fld0 * .45).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(ix, iy, 2.8 + fld0 * 1.4, 0, TAU); ctx.fill();
+    // pointer sheen
+    if (P.on) {
+      const sx = P.x, sy = P.y, sh = ctx.createRadialGradient(sx, sy, 0, sx, sy, G.w * .45);
+      sh.addColorStop(0, 'rgba(255,244,218,' + (0.08 + S.hov * .10).toFixed(3) + ')'); sh.addColorStop(1, 'rgba(255,244,218,0)');
+      ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = sh; ctx.fillRect(G.x, G.y, G.w, G.h); ctx.globalCompositeOperation = 'source-over';
+    }
+    // charge bar inside bottom edge
+    if (S.charge > .01) {
+      ctx.fillStyle = 'rgba(' + ACC + ',.70)'; ctx.fillRect(G.x + G.h * .5, G.y + G.h - 3.5, (G.w - G.h) * S.charge, 1.6);
+    }
+    ctx.restore();
+    // rim + catchlight
+    rr(ctx, G.x + .5, G.y + .5, G.w - 1, G.h - 1, G.h / 2); ctx.strokeStyle = 'rgba(255,245,220,' + (.13 + S.hov * .18).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.save(); rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.clip();
+    let cg = ctx.createLinearGradient(0, G.y, 0, G.y + G.h * .42);
+    cg.addColorStop(0, 'rgba(255,250,235,' + (.20 + S.hov * .20).toFixed(3) + ')'); cg.addColorStop(.35, 'rgba(255,250,235,.06)'); cg.addColorStop(1, 'rgba(255,250,235,0)');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cx + (P.x - cx) * .08, G.y + G.h * .18, G.w * .38, G.h * .22, 0, 0, TAU); ctx.fill(); ctx.restore();
+    // label
+    ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const fs = W < 640 ? 13 : 15;
+    const lx = G.x + G.h * 1.18;
+    ctx.fillStyle = 'rgba(' + INK + ',.94)'; ctx.font = '600 ' + fs + 'px -apple-system,"Segoe UI",sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = (W < 640 ? '2px' : '3.6px');
+    ctx.fillText('INDUCTION', lx + (P.x - cx) * .012, cy - 8);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+    ctx.font = '500 9px ui-monospace,Menlo,monospace'; ctx.fillStyle = 'rgba(' + ACC + ',' + (.52 + fld0 * .42).toFixed(3) + ')';
+    ctx.fillText(S.charging ? 'CHARGING · ' + Math.round(S.charge * 100) + '%' : S.out > 0 ? 'KINETIC RELEASE' : 'HOVER TO WAKE FIELD', lx + (P.x - cx) * .012, cy + 11);
+    ctx.restore();
+    // sparks orbiting icon when active
+    if (dt && (fld0 > .25 || S.charging)) {
+      if (Math.random() < dt * (8 + fld0 * 24)) {
+        const a = Math.random() * TAU, rr0 = 12 + Math.random() * 16;
+        sparks.push({ x: ix + Math.cos(a) * rr0, y: iy + Math.sin(a) * rr0 * .72, vx: Math.cos(a) * (10 + fld0 * 30), vy: -18 - Math.random() * 24, life: 1, ph: Math.random() * TAU });
+      }
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i]; if (dt) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 24 * dt; s.life -= dt * 1.5; } if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      const sz = 14 + (1 - s.life) * 18;
+      ctx.globalAlpha = Math.min(1, s.life) * .9; ctx.drawImage(SPR[(i % 2)], s.x - sz / 2, s.y - sz / 2, sz, sz); ctx.globalAlpha = 1;
+    }
+    // release ring
+    if (S.out > 0) {
+      const a = 1 - S.out, rad = G.w * (.30 + a * .26);
+      ctx.strokeStyle = 'rgba(' + ACC + ',' + (S.out * .5).toFixed(3) + ')'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(cx, cy, rad, rad * .38, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+    if (dt) { const st = document.getElementById('st'), fd = document.getElementById('fd'); if (st) st.textContent = S.charging ? 'CHARGING' : S.out > 0 ? 'RELEASED' : inside ? 'FIELD ON' : 'IDLE'; if (fd) fd.textContent = (S.hov * .4 + S.charge * .6 + S.out * .5).toFixed(2); }
+  }
+
+  resize();
+  function frame(now) {
+    let dt = Math.min((now - last) / 1000, .05); last = now;
+    if (reduce) { if (!window.__drawn) { t = 1.2; draw(); window.__drawn = true; } else if (P.on || pulses.length) draw(); requestAnimationFrame(frame); return; }
+    t += dt; P.vx = P.x - P.px; P.vy = P.y - P.py; P.px = P.x; P.py = P.y;
+    draw(dt, now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

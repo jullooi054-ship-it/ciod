@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>拟物开关 · 四式 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#090807;color:#f2f0e8;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .bg{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(46% 42% at 22% 24%, rgba(206,152,96,.12), transparent 72%),radial-gradient(40% 38% at 82% 80%, rgba(136,86,58,.09), transparent 72%),#090807}
+  .veil{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.68) 100%),linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 22%, transparent 80%, rgba(5,5,5,.74) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);z-index:4;pointer-events:none}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,166,112,.8);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,166,112);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:4;text-align:right;pointer-events:none;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,166,112,.94);font-weight:500}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:4;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,166,112,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:4;text-align:right;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,166,112,.86)}
+  main{position:relative;z-index:3;height:100%;display:flex;flex-direction:column;justify-content:center;padding:clamp(116px,16vh,150px) clamp(20px,5vw,64px) clamp(72px,9vh,90px);width:min(1140px,100%);margin:0 auto}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(12px,1.6vw,20px)}
+  .card{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;padding:clamp(18px,3vh,28px) 14px clamp(16px,2.4vh,24px);border-radius:20px;background:rgba(255,246,232,.028);border:1px solid rgba(255,246,232,.07);overflow:hidden;transition:border-color .35s,transform .4s cubic-bezier(.16,1,.3,1),background .35s}
+  .card:hover{transform:translateY(-4px);border-color:rgba(214,166,112,.30);background:rgba(255,246,232,.045)}
+  .card .no{position:absolute;left:16px;top:14px;font-size:8px;letter-spacing:2px;color:rgba(242,240,232,.26);font-family:ui-monospace,Menlo,monospace}
+  .card .tag{position:absolute;right:14px;top:12px;font-size:9px;letter-spacing:.14em;color:rgba(214,166,112,.72);padding:3px 8px;border-radius:999px;border:1px solid rgba(214,166,112,.28);background:rgba(214,166,112,.06);transition:background .3s,color .3s,border-color .3s}
+  .card.on .tag{background:rgba(214,166,112,.9);color:#1a130c;border-color:rgba(214,166,112,.9)}
+  .name{margin-top:22px;font-size:14px;letter-spacing:.22em;color:#f2eadc}
+  .desc{font-size:11px;line-height:1.8;letter-spacing:.06em;color:rgba(242,240,232,.44);text-align:center;min-height:2.2em}
+  .state{font-family:ui-monospace,Menlo,monospace;font-size:9px;letter-spacing:.22em;color:rgba(242,240,232,.38);transition:color .3s}
+  .card.on .state{color:rgba(214,166,112,.9)}
+  /* switch base */
+  .sw{position:relative;border:0;background:none;padding:0;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent;display:inline-block;flex-shrink:0}
+  .track{position:relative;display:block;width:94px;height:52px;border-radius:999px;transition:background .45s ease,box-shadow .45s ease,border-color .45s ease}
+  .knob{position:absolute;top:50%;left:5px;width:42px;height:42px;margin-top:-21px;border-radius:50%;transition:transform .5s cubic-bezier(.34,1.56,.64,1),background .4s,box-shadow .4s;will-change:transform}
+  .sw[aria-checked="true"] .knob{transform:translateX(42px)}
+  .sw:active .track{transform:scale(.985)}
+  .sw .track .rip{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:rgba(255,240,214,.65);opacity:0;transform:scale(0);pointer-events:none}
+  .sw.pulse .rip{animation:swrip .55s ease-out forwards}
+  @keyframes swrip{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(14)}}
+  /* 01 拟物 */
+  .s1 .track{background:linear-gradient(180deg,#1f1b16,#2b251d);box-shadow:inset 0 4px 9px rgba(0,0,0,.85), inset 0 -2px 3px rgba(255,240,214,.08), 0 1px 0 rgba(255,246,232,.08);border:1px solid rgba(255,240,214,.10)}
+  .s1[aria-checked="true"] .track{background:linear-gradient(180deg,#9c6a3d,#d09a60);box-shadow:inset 0 4px 9px rgba(60,30,10,.55), inset 0 -2px 4px rgba(255,240,214,.30), 0 0 24px rgba(208,154,96,.24);border-color:rgba(255,232,196,.34)}
+  .s1 .knob{background:
+      radial-gradient(circle at 34% 28%, rgba(255,255,250,.95), rgba(255,250,238,0) 42%),
+      repeating-linear-gradient(0deg, rgba(60,44,26,.20) 0 1px, rgba(255,250,238,0) 1px 4px),
+      linear-gradient(180deg,#f0e2ca 0%,#cbb693 52%,#9d896b 100%);
+    box-shadow:0 4px 8px rgba(0,0,0,.62), inset 0 2px 2px rgba(255,252,242,.85), inset 0 -3px 5px rgba(70,50,28,.42);border:1px solid rgba(70,50,30,.34)}
+  .s1[aria-checked="true"] .knob{box-shadow:0 4px 8px rgba(50,26,8,.55), inset 0 2px 2px rgba(255,252,242,.92), inset 0 -3px 5px rgba(70,44,22,.35), 0 0 14px rgba(255,226,180,.28)}
+  /* 02 现代 */
+  .s2 .track{border-radius:18px;background:#24211c;border:1px solid rgba(255,246,232,.08);box-shadow:inset 0 2px 5px rgba(0,0,0,.4)}
+  .s2[aria-checked="true"] .track{background:#e9e2d3;border-color:#f5efe2;box-shadow:0 8px 20px rgba(0,0,0,.34)}
+  .s2 .knob{left:6px;width:40px;height:40px;margin-top:-20px;border-radius:12px;background:#cfc7b6;box-shadow:inset 0 1px 0 rgba(255,252,244,.6), 0 2px 5px rgba(0,0,0,.3)}
+  .s2[aria-checked="true"] .knob{transform:translateX(42px);background:#1a1611;box-shadow:inset 0 1px 0 rgba(255,246,230,.18), 0 2px 6px rgba(0,0,0,.4)}
+  /* 03 玻璃 */
+  .card.c3{background:transparent;border-color:rgba(255,246,232,.10)}
+  .card.c3::before{content:"";position:absolute;inset:0;z-index:-1;background:
+    radial-gradient(60% 55% at 24% 22%, rgba(234,184,120,.62), transparent 70%),
+    radial-gradient(55% 55% at 82% 76%, rgba(172,102,76,.52), transparent 72%),
+    radial-gradient(46% 52% at 66% 18%, rgba(228,200,150,.40), transparent 72%),
+    #16130f;filter:saturate(.95)}
+  .card.c3::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(20,16,12,.22),rgba(8,7,6,.56));border-radius:inherit}
+  .s3 .track{border-radius:999px;border:1px solid rgba(255,246,232,.34);
+    background:linear-gradient(180deg,rgba(255,246,232,.20),rgba(255,246,232,.06));
+    -webkit-backdrop-filter:blur(12px) saturate(1.3);backdrop-filter:blur(12px) saturate(1.3);
+    box-shadow:0 10px 24px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,250,240,.62), inset 0 -10px 18px rgba(0,0,0,.16)}
+  .s3[aria-checked="true"] .track{background:linear-gradient(180deg,rgba(255,224,180,.42),rgba(214,162,106,.16));border-color:rgba(255,240,216,.58);box-shadow:0 10px 24px rgba(0,0,0,.30), 0 0 28px rgba(214,166,112,.22), inset 0 1px 0 rgba(255,250,240,.8), inset 0 -10px 18px rgba(100,60,26,.14)}
+  .s3 .knob{background:linear-gradient(180deg,rgba(255,252,244,.94),rgba(236,224,204,.72));box-shadow:0 4px 10px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,250,.95), inset 0 -3px 6px rgba(120,96,68,.28);border:1px solid rgba(255,250,240,.56);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .s3[aria-checked="true"] .knob{background:linear-gradient(180deg,#fffcf4,#f0ddc2);box-shadow:0 4px 12px rgba(80,42,14,.42), inset 0 1px 0 #fff, 0 0 16px rgba(255,232,198,.55)}
+  /* 04 着色 */
+  .s4 .track{background:linear-gradient(180deg,#24211e,#171513);border:1px solid rgba(255,240,214,.10);box-shadow:inset 0 2px 6px rgba(0,0,0,.5)}
+  .s4[aria-checked="true"] .track{background:linear-gradient(120deg,#c8844f 0%,#d9a468 42%,#b56a7c 100%);border-color:rgba(255,232,206,.42);box-shadow:0 0 28px rgba(214,150,112,.34), inset 0 2px 4px rgba(90,44,22,.28), inset 0 -2px 4px rgba(255,232,206,.28)}
+  .s4 .knob{background:linear-gradient(180deg,#faf4e8,#d8cbb6);box-shadow:0 3px 8px rgba(0,0,0,.5), inset 0 1px 0 #fffdf8}
+  .s4[aria-checked="true"] .knob{background:linear-gradient(180deg,#ffffff,#fff1dc);box-shadow:0 3px 10px rgba(90,42,20,.42), 0 0 18px rgba(255,236,208,.7), inset 0 1px 0 #fff}
+  @media (max-width:900px){.grid{grid-template-columns:repeat(2,1fr);gap:12px}.card{padding:16px 10px 14px}.desc{font-size:10px}}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:16px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}main{padding:104px 16px 58px}.card{border-radius:16px;gap:10px;padding:14px 8px 12px}.name{margin-top:18px;font-size:12px}.desc{display:none}.track{width:76px;height:42px}.knob{width:34px;height:34px;margin-top:-17px;left:4px}.sw[aria-checked="true"] .knob{transform:translateX(34px)}.s2 .knob{left:5px;width:32px;height:32px;margin-top:-16px}.s2[aria-checked="true"] .knob{transform:translateX(34px)}.card .tag{right:8px;top:8px;font-size:8px;padding:2px 6px}.card .no{left:10px;top:10px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 06 · NO.96</div>
+  <h1>拟物开关<em> · </em>四式</h1>
+  <div class="sub">Skeuomorphic Toggle — Tactile, Modern, Glass, Tinted</div>
+</header>
+<div class="read">ACTIVE <b id="act">0</b> / 4 · LAST <b id="last">NONE</b></div>
+<div class="hint"><i></i>点击开关拨动 · 悬停看卡片浮起，按下有回弹</div>
+<div class="meta"><div><b>DOM · CSS</b> · 0 EXTERNAL ASSETS</div><div>TOGGLE SET · 2026</div></div>
+<main>
+  <div class="grid">
+    <div class="card c1" data-card="1">
+      <span class="no">01</span><span class="tag">已关闭</span>
+      <button class="sw s1" role="switch" aria-checked="false" aria-label="拟物开关"><span class="track"><span class="knob"></span><i class="rip"></i></span></button>
+      <div class="name">拟物</div>
+      <div class="desc">凹陷槽体、拉丝圆钮，按下有真实的按压回弹。</div>
+      <div class="state">OFF</div>
+    </div>
+    <div class="card c2" data-card="2">
+      <span class="no">02</span><span class="tag">已关闭</span>
+      <button class="sw s2" role="switch" aria-checked="false" aria-label="现代开关"><span class="track"><span class="knob"></span><i class="rip"></i></span></button>
+      <div class="name">现代</div>
+      <div class="desc">方正块面、高对比黑白，少一点装饰多一点秩序。</div>
+      <div class="state">OFF</div>
+    </div>
+    <div class="card c3" data-card="3">
+      <span class="no">03</span><span class="tag">已关闭</span>
+      <button class="sw s3" role="switch" aria-checked="false" aria-label="玻璃开关"><span class="track"><span class="knob"></span><i class="rip"></i></span></button>
+      <div class="name">玻璃</div>
+      <div class="desc">雾面玻璃轨道，背后暖光被真实折射与柔化。</div>
+      <div class="state">OFF</div>
+    </div>
+    <div class="card c4" data-card="4">
+      <span class="no">04</span><span class="tag">已关闭</span>
+      <button class="sw s4" role="switch" aria-checked="false" aria-label="着色开关"><span class="track"><span class="knob"></span><i class="rip"></i></span></button>
+      <div class="name">着色</div>
+      <div class="desc">暖橙过渡到玫瑰，开启时有一层柔和的环境辉光。</div>
+      <div class="state">OFF</div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const act = document.getElementById('act'), last = document.getElementById('last');
+  const names = { '1': '拟物', '2': '现代', '3': '玻璃', '4': '着色' };
+  document.querySelectorAll('.card').forEach(card => {
+    const sw = card.querySelector('.sw'), tag = card.querySelector('.tag'), state = card.querySelector('.state');
+    sw.addEventListener('click', () => {
+      const on = sw.getAttribute('aria-checked') !== 'true';
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+      card.classList.toggle('on', on);
+      tag.textContent = on ? '已开启' : '已关闭';
+      state.textContent = on ? 'ON · 已连接' : 'OFF';
+      sw.classList.remove('pulse'); void sw.offsetWidth; sw.classList.add('pulse');
+      const n = [...document.querySelectorAll('.card')].filter(c => c.classList.contains('on')).length;
+      act.textContent = String(n);
+      last.textContent = names[card.dataset.card] + (on ? ' · 开' : ' · 关');
+    });
+  });
+})();
+</script>
+</body>
+</html>

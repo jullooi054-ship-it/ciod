@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>叩钟 · 模态纹场 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#090a0b;color:#ece8dd;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,5,.80) 100%),
+               linear-gradient(180deg, rgba(5,5,6,.70) 0%, transparent 24%, transparent 74%, rgba(4,4,5,.78) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(231,193,101,.74);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f0ede4}
+  h1 em{font-style:normal;color:#e7c165;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(236,232,221,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(236,232,221,.44);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(231,193,101,.66);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(236,232,221,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(231,193,101,.82)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(236,232,221,.42);text-transform:uppercase}
+  .read b{color:rgba(231,193,101,.9);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.2em}.meta,.read{display:none}.hint{bottom:22px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 05 · NO.12</div>
+  <h1>叩钟<em> · </em>模态纹场</h1>
+  <div class="sub">Bell Field — Modal Vibration Field · Canvas 2D</div>
+</header>
+<div class="read">MODES <b id="rd">06</b> · AMP <b id="ra">0.06</b></div>
+<div class="hint"><i></i>移动指针轻推钟壁 · 点击叩钟，看模态纹一圈圈涌开</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>BELL &amp; MODE · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 源件取样（012 Bell Field）：底 #080f10 → 暖黑承载 #090a0b / 墨 #ece8dd / 金 #e7c165
+  const INK = '236,232,221', ACC = '231,193,101';
+  const TAU = Math.PI * 2;
+  let W = 1, H = 1, DPR = 1, t0 = performance.now();
+  // ex 激发能量（0..1），exV 每帧变化
+  const S = { ex: 0, exV: 0, hitT: 9, hitX: 0 };
+  const P = { x: 0, y: 0, on: false }, rings = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.x) { P.x = W * .5; P.y = H * .5; }
+  }
+  const geo = () => {
+    const narrow = W < 640;
+    const hb = Math.min(H * (narrow ? .40 : .42), 360), R = Math.min(W * (narrow ? .30 : .21), 176);
+    return { cx: W * .5, top: H * (narrow ? .30 : .30), hb, R, narrow };
+  };
+  // 钟形轮廓：u=0 顶 → u=1 口沿；口沿外翻
+  function halfW(u) {
+    // 钟形：顶钮窄 → 肩部圆拱迅速变宽 → 钟身微收 → 口沿外翻
+    const dome = Math.pow(Math.sin(Math.min(1, u * 1.04) * Math.PI * .5), .68);
+    const waist = 1 - .05 * Math.sin(Math.PI * Math.min(1, Math.max(0, (u - .45) / .4)));
+    const flare = 1 + .26 * Math.exp(-Math.pow((u - .985) / .045, 2));
+    return (.16 + .84 * dome * waist) * flare;
+  }
+  function frame(now) {
+    const t = reduce ? 3.2 : (now - t0) / 1000;
+    const g = geo(), { cx, top, hb, R } = g;
+    // 底：近黑暖调 + 底部一点钟口投影光
+    const bg = ctx.createRadialGradient(cx, H * .62, 0, cx, H * .62, Math.max(W, H) * .82);
+    bg.addColorStop(0, '#16150f'); bg.addColorStop(.5, '#0b0b09'); bg.addColorStop(1, '#050505');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const bed = ctx.createRadialGradient(cx, top + hb * 1.04, 0, cx, top + hb * 1.04, Math.max(W * .42, 320));
+    bed.addColorStop(0, `rgba(${ACC},.09)`); bed.addColorStop(.55, 'rgba(231,193,101,.025)'); bed.addColorStop(1, 'rgba(231,193,101,0)');
+    ctx.fillStyle = bed; ctx.fillRect(0, 0, W, H);
+
+    // 激发衰减
+    if (S.ex > 0) S.ex = Math.max(0, S.ex - (reduce ? .01 : .016));
+    for (let i = rings.length - 1; i >= 0; i--) { rings[i].age += reduce ? .02 : 1 / 60; if (rings[i].age > 1.9) rings.splice(i, 1); }
+
+    // 指针靠近钟身时给一点局部激励
+    let nearBell = 0;
+    if (P.on) {
+      const u = Math.max(0, Math.min(1, (P.y - top) / hb));
+      const target = Math.max(0, Math.min(1, Math.abs(P.x - cx) / (R * halfW(u) || 1)));
+      nearBell = Math.max(0, 1 - Math.abs(target - 1) * 2.4) * Math.max(0, 1 - Math.abs(P.y - (top + hb * .58)) / (hb * .62));
+    }
+    const ex = Math.min(1, S.ex + nearBell * .28);
+    const ampMax = 14 * (1 + ex * 2.4);
+    // 钟口椭圆（悬浮地面）
+    const rimY = top + hb;
+    ctx.beginPath(); ctx.ellipse(cx, rimY, R * 1.12, R * .19, 0, 0, TAU);
+    ctx.strokeStyle = `rgba(${INK},.22)`; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, rimY - R * .045, R * 1.12 * .90, R * .15, 0, 0, TAU);
+    ctx.strokeStyle = `rgba(${INK},.08)`; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, rimY + 10, R * 1.5, R * .26, 0, 0, TAU);
+    ctx.strokeStyle = `rgba(${ACC},.10)`; ctx.setLineDash([2, 8]); ctx.stroke(); ctx.setLineDash([]);
+
+    // 模态环：58 条水平环，逐点径向位移
+    const RI = g.narrow ? 30 : 44, PI = 20;
+    let maxV = 0;
+    for (let i = 0; i <= RI; i++) {
+      const u = i / RI, y0 = top + u * hb, w = halfW(u) * R;
+      const modeN = 3 + Math.round(2.6 + Math.sin(t * .21) * 2.2); // 模态阶数缓慢漂移 5–9
+      ctx.beginPath();
+      for (let j = 0; j <= PI; j++) {
+        const s = -1 + 2 * j / PI; // -1 左壁 → 1 右壁（屏幕方向相反无所谓）
+        // 径向位移：模态驻波 * 时间振荡 + 激发冲击包络
+        const wave = Math.sin((s + 1) * Math.PI * .5 * modeN) * Math.sin(t * (5.4 + ex * 3.2)) ;
+        const env = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, u * .92 + .08))), .6);
+        const d = wave * env * ampMax * (.22 + ex * .78);
+        const x = cx + s * w + s * d;
+        const y = y0 + Math.cos(s * Math.PI * .5) * 4 * env * ex * Math.sin(t * 5 + i * .12);
+        j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        if (Math.abs(d) > maxV) maxV = Math.abs(d);
+      }
+      const hot = Math.min(1, maxV / (ampMax + .001));
+      ctx.strokeStyle = i === 0 ? `rgba(${ACC},${(.45 + ex * .35).toFixed(3)})`
+        : `rgba(${INK},${(.075 + hot * .30 + u * .05).toFixed(3)})`;
+      ctx.lineWidth = i === 0 ? 1.4 : 1; ctx.stroke();
+    }
+    // 三条经线，加强钟形立体感
+    for (const s of [-.62, 0, .62]) {
+      ctx.beginPath();
+      for (let i = 0; i <= RI; i++) {
+        const u = i / RI, w = halfW(u) * R;
+        const x = cx + s * w, y = top + u * hb + Math.cos(s * Math.PI * .5) * 2.2;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${INK},${s === 0 ? .10 : .055})`; ctx.lineWidth = 1; ctx.stroke();
+    }
+    // 钟顶小环（钮）
+    ctx.beginPath(); ctx.arc(cx, top - 16, 14, 0, TAU);
+    ctx.strokeStyle = `rgba(${ACC},${(.35 + ex * .4).toFixed(3)})`; ctx.lineWidth = 1.4; ctx.stroke();
+    // 钟摆锤（口沿内小圆，叩击时摆动）
+    const sw = Math.sin(t * 7.5) * ex * R * .13;
+    ctx.beginPath(); ctx.arc(cx + sw, rimY - R * .10, 7, 0, TAU);
+    ctx.fillStyle = `rgba(${ACC},${(.34 + ex * .5).toFixed(3)})`; ctx.fill();
+
+    // 叩击后的模态扩散波纹（椭圆，从钟口向外，1.9s）
+    for (const r of rings) {
+      const k = r.age / 1.9;
+      const rr = R * (.55 + k * 2.4), a = Math.pow(1 - k, 1.6) * .5;
+      ctx.beginPath(); ctx.ellipse(cx, rimY + 4, rr, rr * .26, 0, 0, TAU);
+      ctx.strokeStyle = `rgba(${ACC},${a.toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
+      for (let s = 0; s < 2; s++) { // 口沿外扩的细波纹
+        const kk = Math.max(0, k - s * .16);
+        ctx.beginPath(); ctx.ellipse(cx, rimY + 4, rr * (1 + s * .18), rr * .26 * (1 + s * .18), 0, 0, TAU);
+        ctx.strokeStyle = `rgba(${INK},${((1 - kk) * .10).toFixed(3)})`; ctx.lineWidth = 1; ctx.stroke();
+      }
+    }
+    // 中央微光（叩击瞬间 ≤90px）
+    const ht = t - S.hitT;
+    if (ht >= 0 && ht < .5) {
+      const k = ht / .5, rad = 30 + k * 50;
+      const g2 = ctx.createRadialGradient(S.hitX, top + hb * .62, 0, S.hitX, top + hb * .62, rad);
+      g2.addColorStop(0, `rgba(${ACC},${((1 - k) * .32).toFixed(3)})`); g2.addColorStop(1, 'rgba(231,193,101,0)');
+      ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(S.hitX, top + hb * .62, rad, 0, TAU); ctx.fill();
+    }
+    document.getElementById('rd').textContent = String(6 + Math.round(Math.sin(t * .21) * 2)).padStart(2, '0');
+    document.getElementById('ra').textContent = (ampMax / 240).toFixed(2);
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    S.ex = 1; S.hitT = reduce ? 3.2 : (performance.now() - t0) / 1000; S.hitX = e.clientX;
+    rings.push({ age: 0 }); if (rings.length > 3) rings.shift();
+    if (reduce) frame(performance.now());
+  });
+  addEventListener('resize', resize);
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

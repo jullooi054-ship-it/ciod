@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>标识光球 · 廿三枚 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#050608;color:#eceaf0;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 50%, rgba(3,3,4,.78) 100%),
+               linear-gradient(180deg, rgba(4,4,5,.72) 0%, transparent 24%, transparent 74%, rgba(4,4,5,.80) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,162,108,.74);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f1eff4}
+  h1 em{font-style:normal;color:#d6a26c;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(236,234,240,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(236,234,240,.44);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,162,108,.66);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(236,234,240,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,162,108,.82)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(236,234,240,.42);text-transform:uppercase}
+  .read b{color:rgba(214,162,108,.9);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.2em}.meta,.read{display:none}.hint{bottom:22px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 05 · NO.104</div>
+  <h1>标识光球<em> · </em>廿三枚</h1>
+  <div class="sub">Brand Orbs — Twenty-Three Procedural Orbs · Canvas 2D</div>
+</header>
+<div class="read">ORB <b id="on">01</b> / 23 · <b id="oname">AMBER</b></div>
+<div class="hint"><i></i>移动指针逐个看光球 · 点击锁住这一枚，其余退后</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>ORB &amp; LIGHT · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 源件取样（104 Brand Orbs）：底 #050608 / 墨 #ffffff / 强调按各球取样值（此处统一降饱和为 23 组低刺激色）
+  // 每枚：[亮, 主, 暗, 形状 0–4]
+  const ORBS = [
+    ['AMBER', '250,214,150', '214,162,108', '96,58,26', 0],
+    ['COBALT', '186,204,240', '104,132,196', '34,46,86', 1],
+    ['MOSS', '206,222,170', '142,164,104', '50,64,36', 0],
+    ['CLAY', '236,190,164', '178,112,80', '72,40,26', 2],
+    ['DUNE', '244,228,196', '200,170,120', '82,64,40', 3],
+    ['PLUM', '224,190,226', '150,104,160', '56,32,64', 1],
+    ['SAGE', '214,230,216', '132,164,150', '44,66,58', 0],
+    ['COPPER', '248,196,150', '196,124,72', '78,42,18', 2],
+    ['SLATE', '204,214,226', '124,140,160', '40,48,62', 3],
+    ['ROSE', '246,206,214', '196,124,144', '74,38,48', 4],
+    ['OCHRE', '244,214,140', '190,150,62', '72,56,20', 0],
+    ['INDIGO', '196,196,240', '108,104,188', '34,30,80', 1],
+    ['LINEN', '244,236,220', '200,188,166', '82,74,60', 3],
+    ['PINE', '190,226,206', '96,144,120', '26,58,46', 0],
+    ['APRICOT', '252,214,180', '224,150,104', '96,58,34', 4],
+    ['VIOLET', '220,196,244', '142,102,190', '48,28,76', 2],
+    ['STONE', '222,218,208', '154,148,136', '56,52,46', 0],
+    ['HONEY', '252,228,160', '216,174,68', '86,62,14', 3],
+    ['TEAL', '182,224,222', '88,150,152', '24,58,60', 1],
+    ['RUST', '242,186,160', '184,96,64', '72,32,18', 2],
+    ['FOG', '226,228,236', '150,156,172', '52,56,68', 3],
+    ['LILAC', '232,214,246', '164,134,204', '58,42,84', 4],
+    ['PEARL', '250,246,238', '200,192,182', '72,66,60', 0]
+  ];
+  const TAU = Math.PI * 2;
+  let W = 1, H = 1, DPR = 1, t0 = performance.now();
+  const P = { x: 0, y: 0, on: false }, pulses = [];
+  let sel = 0, hov = -1, G = { cols: 6, cw: 104, ch: 100, x0: 0, y0: 0, r: 30 };
+  const orbPos = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const narrow = W < 640;
+    const cols = narrow ? 4 : 6, rows = Math.ceil(23 / cols);
+    const cw = narrow ? Math.min((W - 30) / cols, 92) : Math.min((W - 160) / cols, 108);
+    const ch = narrow ? cw * 1.02 : 100;
+    const r = (narrow ? 23 : 30) * (cw / (narrow ? 86 : 104));
+    const gw = cols * cw, gh = rows * ch;
+    G = { cols, cw, ch, r, x0: W * .5 - gw / 2 + cw / 2, y0: H * (narrow ? .585 : .565) - gh / 2 + ch / 2 };
+    orbPos.length = 0;
+    for (let i = 0; i < ORBS.length; i++) {
+      const c = i % cols, rr = (i / cols) | 0;
+      orbPos.push({ x: G.x0 + c * cw, y: G.y0 + rr * ch });
+    }
+    if (!P.x) { P.x = W * .5; P.y = H * .5; }
+  }
+  function drawOrb(x, y, r, o, t, dim) {
+    const [nm, hi, mid, dk, kind] = o;
+    ctx.save();
+    if (dim < 1) ctx.globalAlpha = dim;
+    // 外晕（克制：1.25× 半径）
+    const halo = ctx.createRadialGradient(x, y, r * .6, x, y, r * 1.55);
+    halo.addColorStop(0, `rgba(${mid},.26)`); halo.addColorStop(1, `rgba(${mid},0)`);
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, r * 1.55, 0, TAU); ctx.fill();
+    // 球体底：左上主光 → 中 → 暗缘
+    const bg = ctx.createRadialGradient(x - r * .34, y - r * .38, r * .08, x, y, r * 1.04);
+    bg.addColorStop(0, `rgba(${hi},1)`); bg.addColorStop(.34, `rgba(${mid},1)`); bg.addColorStop(.82, `rgba(${dk},1)`); bg.addColorStop(1, `rgba(${dk},.92)`);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = bg; ctx.fill();
+    // 形状纹样（全部 clip 在球内）
+    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.clip();
+    if (kind === 0) { // 内核光斑
+      const g = ctx.createRadialGradient(x - r * .1, y - r * .05, 0, x - r * .1, y - r * .05, r * .62);
+      g.addColorStop(0, `rgba(255,252,244,.55)`); g.addColorStop(.5, `rgba(${hi},.22)`); g.addColorStop(1, `rgba(${hi},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x - r * .1, y - r * .05, r * .62, 0, TAU); ctx.fill();
+    } else if (kind === 1) { // 单环
+      ctx.beginPath(); ctx.arc(x, y, r * .52, 0, TAU);
+      ctx.strokeStyle = `rgba(${hi},.72)`; ctx.lineWidth = r * .16; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, r * .16, 0, TAU); ctx.fillStyle = `rgba(255,250,240,.80)`; ctx.fill();
+    } else if (kind === 2) { // 双弧流带
+      ctx.lineCap = 'round'; ctx.lineWidth = r * .19;
+      for (let k = 0; k < 2; k++) {
+        const a0 = t * (k ? -.5 : .62) + k * 2.1;
+        ctx.beginPath(); ctx.arc(x, y + r * .12, r * .66, a0, a0 + 1.7); ctx.strokeStyle = `rgba(${hi},${k ? .50 : .78})`; ctx.stroke();
+      }
+    } else if (kind === 3) { // 双光斑
+      for (const [ox, oy, rr, a] of [[-.22, -.2, .55, .74], [.26, .24, .46, .46]]) {
+        const g = ctx.createRadialGradient(x + r * ox, y + r * oy, 0, x + r * ox, y + r * oy, r * rr);
+        g.addColorStop(0, `rgba(255,250,240,${a})`); g.addColorStop(.5, `rgba(${hi},${a * .35})`); g.addColorStop(1, `rgba(${hi},0)`);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + r * ox, y + r * oy, r * rr, 0, TAU); ctx.fill();
+      }
+    } else { // 4 月牙
+      ctx.beginPath(); ctx.arc(x + r * .16, y + r * .1, r * .78, 0, TAU); ctx.fillStyle = `rgba(${dk},.62)`; ctx.fill();
+      ctx.beginPath(); ctx.arc(x - r * .10, y - r * .10, r * .70, 0, TAU); ctx.strokeStyle = `rgba(${hi},.42)`; ctx.lineWidth = r * .07; ctx.stroke();
+    }
+    ctx.restore();
+    // 顶部高光点 + 底部反光（球体感）
+    ctx.beginPath(); ctx.ellipse(x - r * .34, y - r * .44, r * .22, r * .13, -.6, 0, TAU); ctx.fillStyle = 'rgba(255,255,250,.52)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r - .6, 0, TAU); ctx.strokeStyle = `rgba(255,252,246,.10)`; ctx.lineWidth = 1; ctx.stroke();
+    ctx.restore();
+  }
+  function frame(now) {
+    const t = reduce ? 3.0 : (now - t0) / 1000;
+    // 底：近黑冷中性（源件 #050608）+ 中央一点暖光
+    const bg = ctx.createRadialGradient(W * .5, H * .52, 0, W * .5, H * .52, Math.max(W, H) * .76);
+    bg.addColorStop(0, '#121216'); bg.addColorStop(.5, '#090a0c'); bg.addColorStop(1, '#040506');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 悬停检测
+    hov = -1; let best = 1e9;
+    if (P.on) for (let i = 0; i < orbPos.length; i++) {
+      const d = Math.hypot(P.x - orbPos[i].x, P.y - orbPos[i].y);
+      if (d < G.r * 1.45 && d < best) { best = d; hov = i; }
+    }
+    for (let i = pulses.length - 1; i >= 0; i--) { pulses[i].age += reduce ? .02 : 1 / 60; if (pulses[i].age > .9) pulses.splice(i, 1); }
+    // 逐个画：选中/悬停的放大，其余在选中时退后
+    for (let i = 0; i < ORBS.length; i++) {
+      const p = orbPos[i], o = ORBS[i];
+      const isSel = i === sel, isHov = i === hov;
+      let r = G.r, dim = 1;
+      if (sel >= 0 && !isSel) dim = isHov ? .92 : .58; else if (sel >= 0) dim = 1;
+      const sc = isHov ? 1.28 : isSel ? 1.12 : 1;
+      const bobY = Math.sin(t * 1.15 + i * .7) * 1.6;
+      // 选中球：一圈细环标示（不是发光大圈）
+      if (isSel) {
+        ctx.beginPath(); ctx.arc(p.x, p.y + bobY, G.r * 1.36, 0, TAU);
+        ctx.strokeStyle = `rgba(${o[1]},.34)`; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.lineDashOffset = -t * 6; ctx.stroke(); ctx.setLineDash([]);
+      }
+      drawOrb(p.x, p.y + bobY, r * sc, o, t, dim);
+      // 悬停标签
+      if (isHov || isSel) {
+        ctx.font = `600 ${Math.max(8, Math.round(G.r * .29))}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        ctx.textAlign = 'center'; ctx.fillStyle = `rgba(236,234,240,${isHov ? .82 : .5})`;
+        ctx.fillText(o[0], p.x, p.y + bobY + G.r * 1.62);
+      }
+    }
+    ctx.textAlign = 'left';
+    // 点击脉冲（贴球，≤44px）
+    for (const q of pulses) {
+      const k = q.age / .9, rad = G.r * 1.2 + k * 26;
+      ctx.beginPath(); ctx.arc(q.x, q.y, rad, 0, TAU);
+      ctx.strokeStyle = `rgba(${ORBS[q.i][1]},${((1 - k) * .7).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
+    }
+    document.getElementById('on').textContent = String(sel + 1).padStart(2, '0');
+    document.getElementById('oname').textContent = ORBS[sel][0];
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    let pick = -1, bd = 1e9;
+    for (let i = 0; i < orbPos.length; i++) { const d = Math.hypot(P.x - orbPos[i].x, P.y - orbPos[i].y); if (d < G.r * 1.7 && d < bd) { bd = d; pick = i; } }
+    if (pick < 0) pick = (sel + 1) % ORBS.length;
+    sel = pick;
+    pulses.push({ x: orbPos[sel].x, y: orbPos[sel].y, age: 0, i: sel }); if (pulses.length > 3) pulses.shift();
+    if (reduce) frame(performance.now());
+  });
+  addEventListener('resize', resize);
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

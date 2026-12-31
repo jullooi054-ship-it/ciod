@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>圆钮<em> · </em>三式 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#090908;color:#f2f0e8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.72) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 24%, transparent 74%, rgba(5,5,5,.76) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,168,112,.80);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,168,112);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,168,112,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,168,112,.86)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,168,112,.94);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:22px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}}
+  
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 06 · NO.50</div>
+  <h1>圆钮<em> · </em>三式</h1>
+  <div class="sub">Circle Buttons — Play, Add, Write: Three Quiet Discs · Canvas 2D</div>
+</header>
+<div class="read">SELECTED <b id="sel">01</b> / 03 · <b id="nm">PLAY</b></div>
+<div class="hint"><i></i>悬停看圆环展开 · 点击触发一圈涟漪，图标跟着动</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>CIRCLE BUTTONS · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  function rr(c, x, y, w, h, r) { r = Math.min(r, w/2, h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+  let W = 1, H = 1, DPR = 1, t = 0, last = performance.now();
+  const P = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, on: false, init: false };
+  let pulses = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.init) { P.x = P.px = W * .5; P.y = P.py = H * .5; P.init = true; }
+    if (typeof onResize === 'function') onResize();
+  }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  addEventListener('pointerdown', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; pulses.push({x:e.clientX,y:e.clientY,t0:t}); if (typeof onDown === 'function') onDown(e.clientX, e.clientY); });
+  addEventListener('pointerleave', () => { P.on = false; });
+  
+  const ACC = '214,168,112', INK = '244,240,230', SPR = [];
+  function mk(rgb){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba('+rgb+',1)');g.addColorStop(.3,'rgba('+rgb+',.55)');g.addColorStop(.7,'rgba('+rgb+',.13)');g.addColorStop(1,'rgba('+rgb+',0)');x.fillStyle=g;x.fillRect(0,0,64,64);return c;}
+  SPR.push(mk('255,236,206'), mk('214,168,112'));
+  const ITEMS = [ { name:'PLAY', cn:'播放', tag:'01' }, { name:'ADD', cn:'添加', tag:'02' }, { name:'WRITE', cn:'写信', tag:'03' } ];
+  const S = ITEMS.map(() => ({ hov: 0, pressV: 0, press: 0, clicks: 0, act: 0 }));
+  let G = {}, selected = 0, geom = [];
+  function onResize() {
+    const mob = W < 640;
+    const r = mob ? 42 : 52, gap = mob ? 20 : 38;
+    const total = r * 6 + gap * 2, start = W * .5 - total / 2 + r;
+    const cy = H * (mob ? .55 : .54);
+    geom = ITEMS.map((_, i) => ({ x: start + i * (r * 2 + gap), y: cy, r }));
+    G = { r, gap, cy };
+  }
+  function onDown() {
+    let hit = -1, bd = 1e9;
+    for (let i = 0; i < geom.length; i++) { const g = geom[i], d = Math.hypot(P.x - g.x, P.y - g.y); if (d < g.r + 14 && d < bd) { bd = d; hit = i; } }
+    if (hit >= 0) { selected = hit; S[hit].pressV = 10; S[hit].clicks++; S[hit].act = 1; }
+  }
+  addEventListener('pointerup', () => { S.forEach(s => s.pressV = -6); });
+  function draw(dt) {
+    const cx = W * .5, cy = H * .52;
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .72);
+    bg.addColorStop(0, '#17140f'); bg.addColorStop(.55, '#0b0a09'); bg.addColorStop(1, '#060606');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const au = ctx.createRadialGradient(cx, G.cy, G.r, cx, G.cy, G.r * 6.6);
+    au.addColorStop(0, 'rgba(' + ACC + ',.08)'); au.addColorStop(.55, 'rgba(' + ACC + ',.02)'); au.addColorStop(1, 'rgba(' + ACC + ',0)');
+    ctx.fillStyle = au; ctx.fillRect(0, 0, W, H);
+    // hairline guide
+    ctx.strokeStyle = 'rgba(' + INK + ',.05)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(geom[0].x - 70, G.cy); ctx.lineTo(geom[2].x + 70, G.cy); ctx.stroke();
+    for (let i = 0; i < geom.length; i++) {
+      const g = geom[i], s = S[i];
+      const inside = P.on && Math.hypot(P.x - g.x, P.y - g.y) < g.r + 10;
+      if (dt) {
+        s.hov += ((inside ? 1 : 0) - s.hov) * Math.min(1, dt * 10);
+        s.pressV += (-s.press * 320 - s.pressV * 20) * dt; s.press += s.pressV * dt; s.press = Math.max(-.35, Math.min(.35, s.press));
+        s.act = Math.max(0, s.act - dt * 1.2);
+      }
+      const sel = selected === i;
+      const r = g.r * (1 + s.hov * .05 - s.press * .08 + s.act * .03);
+      // aura
+      const ag = ctx.createRadialGradient(g.x, g.y, r * .6, g.x, g.y, r * 2.1);
+      ag.addColorStop(0, 'rgba(' + ACC + ',' + (.10 + s.hov * .16 + s.act * .12).toFixed(3) + ')'); ag.addColorStop(1, 'rgba(' + ACC + ',0)');
+      ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(g.x, g.y, r * 2.1, 0, TAU); ctx.fill();
+      // outer hover ring
+      ctx.strokeStyle = 'rgba(' + ACC + ',' + ((.20 + s.hov * .48) * (1 - s.press * .4)).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(g.x, g.y, r + 10 + s.hov * 6 + s.act * 22, 0, TAU); ctx.stroke();
+      if (sel) { ctx.setLineDash([2, 7]); ctx.strokeStyle = 'rgba(' + INK + ',.30)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(g.x, g.y, r + 24 + s.hov * 4, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+      // disc
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 12;
+      const dg = ctx.createLinearGradient(0, g.y - r, 0, g.y + r);
+      dg.addColorStop(0, sel ? '#3a2e21' : '#2a231b'); dg.addColorStop(.45, sel ? '#231b13' : '#191510'); dg.addColorStop(1, '#0b0908');
+      ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, TAU); ctx.fill(); ctx.restore();
+      // inner highlight + rim
+      const tg = ctx.createLinearGradient(0, g.y - r, 0, g.y);
+      tg.addColorStop(0, 'rgba(255,244,222,' + (.18 + s.hov * .14).toFixed(3) + ')'); tg.addColorStop(1, 'rgba(255,244,222,0)');
+      ctx.save(); ctx.beginPath(); ctx.arc(g.x, g.y, r - 1, 0, TAU); ctx.clip(); ctx.fillStyle = tg; ctx.fillRect(g.x - r, g.y - r, r * 2, r); ctx.restore();
+      ctx.strokeStyle = 'rgba(255,242,218,' + (.20 + s.hov * .28 + (sel ? .1 : 0)).toFixed(3) + ')'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, TAU); ctx.stroke();
+      // pointer sheen
+      if (P.on) {
+        const sh = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, r * 1.4);
+        sh.addColorStop(0, 'rgba(255,240,214,' + (.10 * s.hov + .04).toFixed(3) + ')'); sh.addColorStop(1, 'rgba(255,240,214,0)');
+        ctx.save(); ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, TAU); ctx.clip(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = sh; ctx.fillRect(g.x - r, g.y - r, r * 2, r * 2); ctx.restore();
+      }
+      // icon
+      const ix = g.x, iy = g.y, col = 'rgba(' + (sel || s.hov > .5 ? ACC : INK) + ',' + (.78 + s.hov * .2).toFixed(3) + ')';
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (i === 0) {
+        const sc = 1 + s.act * .18;
+        ctx.save(); ctx.translate(ix, iy); ctx.scale(sc, sc);
+        if (s.clicks % 2 === 1 && s.act > .05) { ctx.fillStyle = col; ctx.fillRect(-5, -9, 3, 18); ctx.fillRect(2, -9, 3, 18); }
+        else { ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(11, 0); ctx.lineTo(-6, 10); ctx.closePath(); ctx.fill(); }
+        ctx.restore();
+      } else if (i === 1) {
+        const rot = (s.clicks % 2 ? Math.PI / 4 : 0) + s.act * 1.2;
+        ctx.save(); ctx.translate(ix, iy); ctx.rotate(rot);
+        ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(11, 0); ctx.moveTo(0, -11); ctx.lineTo(0, 11); ctx.stroke(); ctx.restore();
+      } else {
+        const bob = s.hov * 2;
+        ctx.save(); ctx.translate(ix, iy - bob);
+        rr(ctx, -13, -9, 26, 18, 3); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-13, -9); ctx.lineTo(0, 2); ctx.lineTo(13, -9); ctx.stroke(); ctx.restore();
+      }
+      // click ripple
+      for (const p of pulses) { const a = (t - p.t0) / .85; if (a < 0 || a > 1) continue; ctx.strokeStyle = 'rgba(' + ACC + ',' + ((1 - a) * .42).toFixed(3) + ')'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x, p.y, 6 + a * 80, 0, TAU); ctx.stroke(); }
+      // labels
+      ctx.save(); ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(' + INK + ',' + (sel ? .82 : .42) + ')'; ctx.font = '500 ' + (W < 640 ? 11 : 12) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillText(ITEMS[i].cn, g.x, g.y + r + 34);
+      ctx.fillStyle = 'rgba(' + ACC + ',' + (sel ? .72 : .34) + ')'; ctx.font = '500 8px ui-monospace,Menlo,monospace'; ctx.letterSpacing = '2px'; ctx.textAlign = 'left';
+      const nw = ITEMS[i].name.length * 7.2; ctx.fillText(ITEMS[i].name, g.x - nw / 2, g.y + r + 50);
+      ctx.restore();
+    }
+    pulses = pulses.filter(p => t - p.t0 < .95);
+    // center caption bottom
+    ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(' + INK + ',.26)'; ctx.font = '500 9px ui-monospace,Menlo,monospace'; ctx.letterSpacing = '3px';
+    ctx.fillText('THREE DISCS / ONE QUIET ROW', W * .5, H - (W < 640 ? 92 : 90)); ctx.restore();
+    if (dt) { const sel = document.getElementById('sel'), nm = document.getElementById('nm'); if (sel) sel.textContent = String(selected + 1).padStart(2, '0'); if (nm) nm.textContent = ITEMS[selected].name; }
+  }
+  onResize();
+
+  resize();
+  function frame(now) {
+    let dt = Math.min((now - last) / 1000, .05); last = now;
+    if (reduce) { if (!window.__drawn) { t = 1.2; draw(); window.__drawn = true; } else if (P.on || pulses.length) draw(); requestAnimationFrame(frame); return; }
+    t += dt; P.vx = P.x - P.px; P.vy = P.y - P.py; P.px = P.x; P.py = P.y;
+    draw(dt, now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

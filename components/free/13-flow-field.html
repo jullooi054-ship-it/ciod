@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>风纹 · 夜风拖尾 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#060b10;color:#eef4ef;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(120% 95% at 50% 46%, transparent 52%, rgba(2,5,8,.74) 100%),
+               linear-gradient(180deg, rgba(3,6,9,.66) 0%, transparent 22%, transparent 78%, rgba(3,6,9,.72) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(155,227,207,.62);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#eef4ef}
+  h1 em{font-style:normal;color:#9be3cf;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,244,239,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,244,239,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(155,227,207,.72)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(238,244,239,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(155,227,207,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta .long{display:none}.hint{bottom:74px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 01 · NO.13</div>
+  <h1>风纹<em> · </em>夜风拖尾</h1>
+  <div class="sub">Tradewind Field — Canvas 2D</div>
+</header>
+<div class="hint"><i></i>移动指针扰动风场 · 点击放出气流环</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL STREAMLINE SOLVER · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 1, H = 1, DPR = 1;
+  const ptr = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4 };
+  const rings = [], dust = [], seeds = [];
+  const TAU = Math.PI * 2;
+
+  // 风场：三层不同尺度的方向波，合成“成片流动的夜风”
+  function angleAt(x, y, t) {
+    const u = x * 0.0026, v = y * 0.0026;
+    return Math.sin(u * 1.4 + t * 0.20) * 1.05
+         + Math.cos(v * 1.8 - t * 0.15) * 0.85
+         + Math.sin((u + v) * 1.1 + t * 0.11) * 1.25;
+  }
+  // 色带：深青 → 雾青 → 月白；暖铜只给指针附近
+  const COLORS = [[26, 78, 90], [48, 146, 138], [110, 204, 186], [155, 227, 207], [234, 245, 238]];
+  function tone(k) {
+    k = Math.max(0, Math.min(1, k));
+    const f = k * (COLORS.length - 1), i = Math.min(COLORS.length - 2, Math.floor(f)), m = f - i;
+    const a = COLORS[i], b = COLORS[i + 1];
+    return [a[0] + (b[0] - a[0]) * m | 0, a[1] + (b[1] - a[1]) * m | 0, a[2] + (b[2] - a[2]) * m | 0];
+  }
+
+  function seedAll() {
+    seeds.length = 0; dust.length = 0;
+    const small = W < 600;
+    const n = reduce ? 34 : (small ? 44 : 76);
+    for (let i = 0; i < n; i++) seeds.push({
+      x: Math.random() * W, y: Math.random() * H,
+      len: Math.floor(30 + Math.random() * 34),
+      step: 3.2 + Math.random() * 1.8,
+      w: 0.7 + Math.random() * 1.1,
+      drift: 6 + Math.random() * 18,
+      ph: Math.random() * TAU, sp: .25 + Math.random() * .5,
+      warm: Math.random() < .07
+    });
+    for (let i = 0; i < (small ? 80 : 160); i++) dust.push({
+      x: Math.random() * W, y: Math.random() * H, r: .5 + Math.random() * 1.1,
+      vx: (Math.random() - .5) * 6, vy: (Math.random() - .5) * 4, a: .08 + Math.random() * .22
+    });
+  }
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    seedAll();
+    ptr.x = ptr.tx = W / 2; ptr.y = ptr.ty = H * .46;
+  }
+  addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 140); }, { passive: true });
+  addEventListener('pointermove', e => { ptr.tx = e.clientX; ptr.ty = e.clientY; }, { passive: true });
+  addEventListener('pointerleave', () => { ptr.tx = -1e4; ptr.ty = -1e4; });
+  addEventListener('pointerdown', e => {
+    ptr.tx = ptr.x = e.clientX; ptr.ty = ptr.y = e.clientY;
+    rings.push({ x: e.clientX, y: e.clientY, r: 4, t0: performance.now() });
+    if (rings.length > 6) rings.shift();
+  });
+
+  resize();
+  let last = performance.now(), t = 1.1;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    t += reduce ? 0 : dt;
+    ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 5);
+    ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 5);
+
+    // 背景：墨蓝黑中心微亮
+    ctx.globalCompositeOperation = 'source-over';
+    const bg = ctx.createRadialGradient(W * .5, H * .46, 0, W * .5, H * .46, Math.max(W, H) * .72);
+    bg.addColorStop(0, '#0c1922'); bg.addColorStop(.55, '#081118'); bg.addColorStop(1, '#05090d');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // 空气微尘
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < dust.length; i++) {
+      const d = dust[i];
+      if (!reduce) { d.x += d.vx * dt; d.y += d.vy * dt; }
+      if (d.x < -5) d.x = W + 5; else if (d.x > W + 5) d.x = -5;
+      if (d.y < -5) d.y = H + 5; else if (d.y > H + 5) d.y = -5;
+      const tw = .6 + .4 * Math.sin(t * 1.6 + i);
+      ctx.fillStyle = `rgba(170,214,204,${d.a * tw})`;
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU); ctx.fill();
+    }
+    // 点击气流环
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i]; const age = (now - rg.t0) / 1000;
+      if (age > 1.8) { rings.splice(i, 1); continue; }
+      const rr = 4 + age * 380, al = Math.max(0, 1 - age / 1.8);
+      ctx.strokeStyle = `rgba(155,227,207,${al * al * .42})`; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, rr, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = `rgba(240,196,138,${al * al * .16})`; ctx.lineWidth = .8;
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, rr * .86, 0, TAU); ctx.stroke();
+    }
+
+    // 风纹：每颗种子沿风场积分出一条拖尾流线
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+    for (let s = 0; s < seeds.length; s++) {
+      const sd = seeds[s];
+      const ox = Math.sin(t * sd.sp + sd.ph) * sd.drift;
+      const oy = Math.cos(t * sd.sp * .8 + sd.ph * 1.7) * sd.drift * .6;
+      let x = sd.x + ox, y = sd.y + oy;
+      const pts = new Float32Array(sd.len * 2);
+      let built = 0;
+      for (let i = 0; i < sd.len; i++) {
+        pts[i * 2] = x; pts[i * 2 + 1] = y;
+        let a = angleAt(x, y, t);
+        // 指针涡旋：侧向推 + 轻微内吸
+        const dx = x - ptr.x, dy = y - ptr.y, d2 = dx * dx + dy * dy;
+        if (d2 < 260 * 260) {
+          const d = Math.sqrt(d2) + 1, f = 1 - d / 260;
+          const tx2 = Math.cos(a) + (-dy / d) * f * 3.2 - (dx / d) * f * .55;
+          const ty2 = Math.sin(a) + (dx / d) * f * 3.2 - (dy / d) * f * .55;
+          a = Math.atan2(ty2, tx2);
+        }
+        // 气流环：波前附近把流线扭一下
+        for (let r = 0; r < rings.length; r++) {
+          const rg = rings[r], age = (now - rg.t0) / 1000, rr = 4 + age * 380;
+          const rx = x - rg.x, ry = y - rg.y, rd = Math.sqrt(rx * rx + ry * ry) + 1;
+          const band = Math.abs(rd - rr);
+          if (band < 30) a += (1 - band / 30) * 2.2 * (r % 2 ? 1 : -1);
+        }
+        x += Math.cos(a) * sd.step; y += Math.sin(a) * sd.step;
+        built++;
+        if (x < -40 || x > W + 40 || y < -40 || y > H + 40) break;
+      }
+      // 分段描边：从头到尾渐亮，像被风梳过的长丝
+      for (let i = 1; i < built; i++) {
+        const u = i / built;
+        const px0 = pts[(i - 1) * 2], py0 = pts[(i - 1) * 2 + 1], px1 = pts[i * 2], py1 = pts[i * 2 + 1];
+        const mx = (px0 + px1) * .5, my = (py0 + py1) * .5;
+        const wd = Math.max(0, 1 - Math.hypot(mx - ptr.x, my - ptr.y) / 150);
+        let k = 0.12 + u * 0.72 + wd * 0.3 + (sd.warm ? .18 * u : 0);
+        let c = tone(k);
+        const wmix = Math.max(wd * .55, sd.warm ? .25 * u : 0);
+        if (wmix > 0.01) c = [c[0] + (240 - c[0]) * wmix | 0, c[1] + (196 - c[1]) * wmix | 0, c[2] + (138 - c[2]) * wmix | 0];
+        const al = (0.05 + u * u * 0.62) * (sd.warm ? .95 : .85);
+        ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${al})`;
+        ctx.lineWidth = sd.w * (0.4 + u * 0.8);
+        ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(px1, py1); ctx.stroke();
+      }
+      // 流线头部一点光尘
+      if (built > 4) {
+        const hx = pts[(built - 1) * 2], hy = pts[(built - 1) * 2 + 1];
+        const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, 7);
+        g.addColorStop(0, sd.warm ? 'rgba(255,224,182,.75)' : 'rgba(196,240,226,.55)'); g.addColorStop(1, 'rgba(196,240,226,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, 7, 0, TAU); ctx.fill();
+      }
+    }
+    // 指针处小光晕
+    if (ptr.x > -100) {
+      const g = ctx.createRadialGradient(ptr.x, ptr.y, 0, ptr.x, ptr.y, 46);
+      g.addColorStop(0, 'rgba(240,196,138,.16)'); g.addColorStop(1, 'rgba(240,196,138,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ptr.x, ptr.y, 46, 0, TAU); ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>触感 · 流体钮 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#05060c;color:#e4ebfa;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 50%, rgba(3,3,5,.80) 100%),
+               linear-gradient(180deg, rgba(4,4,6,.72) 0%, transparent 24%, transparent 74%, rgba(4,4,6,.80) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(150,178,238,.82);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#eef2fc}
+  h1 em{font-style:normal;color:#8fa9e8;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(228,235,250,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(228,235,250,.44);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(143,169,232,.7);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(228,235,250,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(150,178,238,.85)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(228,235,250,.42);text-transform:uppercase}
+  .read b{color:rgba(150,178,238,.92);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.2em}.meta,.read{display:none}.hint{bottom:22px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 05 · NO.37</div>
+  <h1>触感<em> · </em>流体钮</h1>
+  <div class="sub">Tactile Button — Liquid Behind Glass, Slosh &amp; Spring Press · Canvas 2D</div>
+</header>
+<div class="read">STATE <b id="st">IDLE</b> · SLOSH <b id="sl">0.00</b></div>
+<div class="hint"><i></i>左右移动指针晃液面 · 点击拍一下，看液波在玻璃钮里回弹</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>LIQUID &amp; PRESS · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 源件取样（037 Tactile Button）：底 #050511 / 墨 #e0eaff / 蓝 #064fd4 降饱和为 #3f63d8 / 浅蓝 #a5c7fc
+  // 材质（Apple Liquid Glass 式玻璃胶囊，10 层）：
+  //   ① 软环境落影 + 贴地接触影 ② 玻璃体三段渐变 ③ 玻璃内蓝液面（波面倾斜/拍打涟漪/气泡/液珠）
+  //   ④ 内折射（顶内亮/底内暗带） ⑤ 顶弧面受光 ⑥ 指针镜面光 ⑦ Fresnel 亮环 ⑧ 发丝外缘 ⑨ 顶弧 catchlight ⑩ 弹簧按压
+  const INK = '228,235,250', ACC = '120,152,232', HI = '186,210,250';
+  const TAU = Math.PI * 2;
+  let W = 1, H = 1, DPR = 1, t0 = performance.now();
+  const P = { x: 0, y: 0, on: false }, rings = [], drops = [];
+  const S = { hov: 0, press: 0, pressV: 0, slosh: 0, sloshV: 0, tilt: 0, tiltT: 0, flash: 0, lastX: 0 };
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.x) { P.x = W * .5; P.y = H * .5; }
+  }
+  const geo = () => {
+    const narrow = W < 640;
+    const w = Math.min(W * (narrow ? .82 : .52), 450), h = narrow ? 98 : 112;
+    return { x: W * .5, y: H * (narrow ? .55 : .55), w, h };
+  };
+  function capsule(x, y, w, h) {
+    const r = h / 2;
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+    ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
+    ctx.closePath();
+  }
+  // 字距：优先用 Canvas letterSpacing（保留字形原生的字偶间距，SF 风格更顺），不支持再退回逐字排
+  function spaced(str, cx, y, sp, font, fill) {
+    ctx.save(); ctx.font = font; ctx.fillStyle = fill; ctx.textBaseline = 'middle';
+    if ('letterSpacing' in ctx) { ctx.letterSpacing = sp.toFixed(1) + 'px'; ctx.textAlign = 'center'; ctx.fillText(str, cx + sp * .5, y); ctx.restore(); return; }
+    ctx.textAlign = 'left';
+    let tw = 0; for (const c of str) tw += ctx.measureText(c).width + sp;
+    let x = cx - tw / 2 + sp / 2;
+    for (const c of str) { ctx.fillText(c, x, y); x += ctx.measureText(c).width + sp; }
+    ctx.restore();
+  }
+  // ---- Apple 级玻璃胶囊外壳（不含内容）----
+  function drawGlass(g, o) {
+    const { x: cx, y: cy, w, h } = g, bx = cx - w / 2, by = cy - h / 2;
+    // ① 落地影：软环境影（椭圆压缩）+ 贴地接触影
+    const ry = h * .30;
+    const amb = ctx.createRadialGradient(cx, by + h + h * .16, 0, cx, by + h + h * .16, w * .60);
+    amb.addColorStop(0, `rgba(0,0,0,${(.60 - S.press * .22).toFixed(3)})`); amb.addColorStop(.5, 'rgba(0,0,0,.26)'); amb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save(); ctx.translate(cx, by + h + h * .16); ctx.scale(1, ry / (w * .60)); ctx.translate(-cx, -(by + h + h * .16));
+    ctx.fillStyle = amb; ctx.beginPath(); ctx.arc(cx, by + h + h * .16, w * .60, 0, TAU); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.80)'; ctx.shadowBlur = 9 + S.press * 8; ctx.shadowOffsetY = 4 + S.press * 3;
+    capsule(bx, by, w, h); ctx.fillStyle = o.bot; ctx.fill(); ctx.restore();
+    // ② 玻璃体：三段渐变
+    const body = ctx.createLinearGradient(0, by, 0, by + h);
+    body.addColorStop(0, o.top); body.addColorStop(.46, o.mid); body.addColorStop(1, o.bot);
+    capsule(bx, by, w, h); ctx.fillStyle = body; ctx.fill();
+    // ③ 玻璃内内容
+    ctx.save(); capsule(bx, by, w, h); ctx.clip();
+    if (o.content) o.content(bx, by, w, h);
+    // ④ 内折射：顶内亮 / 底内暗
+    const inn = ctx.createLinearGradient(0, by, 0, by + h);
+    inn.addColorStop(0, `rgba(255,255,255,${(o.topLight ?? .07).toFixed(3)})`); inn.addColorStop(.20, 'rgba(255,255,255,0)');
+    inn.addColorStop(.70, 'rgba(0,0,0,0)'); inn.addColorStop(1, `rgba(0,0,0,${(o.bottomShade ?? .42).toFixed(3)})`);
+    ctx.fillStyle = inn; ctx.fillRect(bx, by, w, h);
+    // ⑤ 顶部弧面受光（椭圆柔光带）
+    const sk = (o.sheen ?? .16) + S.press * .09 + S.hov * .04;
+    ctx.save(); ctx.beginPath(); ctx.ellipse(cx, by + h * .04, w * .43, h * .36, 0, 0, TAU);
+    const sh2 = ctx.createLinearGradient(0, by - h * .1, 0, by + h * .42);
+    sh2.addColorStop(0, `rgba(255,255,255,${sk.toFixed(3)})`); sh2.addColorStop(.55, 'rgba(255,255,255,.035)'); sh2.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sh2; ctx.fill(); ctx.restore();
+    // ⑥ 指针镜面光（跟手，screen 提亮）
+    if (P.on) {
+      const lx = Math.max(bx + 18, Math.min(bx + w - 18, P.x)), ly = Math.max(by + 9, Math.min(by + h - 9, P.y));
+      const k = .09 + S.hov * .15 + S.press * .07;
+      ctx.save(); ctx.globalCompositeOperation = 'screen';
+      const gp = ctx.createRadialGradient(lx, ly, 0, lx, ly, w * .30);
+      gp.addColorStop(0, `rgba(244,248,255,${k.toFixed(3)})`); gp.addColorStop(.45, `rgba(236,242,255,${(k * .38).toFixed(3)})`); gp.addColorStop(1, 'rgba(236,242,255,0)');
+      ctx.fillStyle = gp; ctx.fillRect(bx, by, w, h); ctx.restore();
+    }
+    ctx.restore(); // clip end
+    // ⑦ Fresnel 亮环
+    const rim = ctx.createLinearGradient(0, by, 0, by + h);
+    const rk = Math.min(1, .50 + S.press * .30 + S.hov * .12);
+    rim.addColorStop(0, `rgba(255,255,255,${rk.toFixed(3)})`); rim.addColorStop(.15, 'rgba(255,255,255,.11)');
+    rim.addColorStop(.5, 'rgba(255,255,255,.03)'); rim.addColorStop(.86, 'rgba(255,255,255,.07)');
+    rim.addColorStop(1, `rgba(${o.rimBot ?? '255,255,255'},.42)`);
+    capsule(bx + 1.6, by + 1.6, w - 3.2, h - 3.2); ctx.strokeStyle = rim; ctx.lineWidth = 1.8; ctx.stroke();
+    // ⑧ 发丝外缘
+    const hair = ctx.createLinearGradient(0, by, 0, by + h);
+    hair.addColorStop(0, 'rgba(255,255,255,.32)'); hair.addColorStop(.5, 'rgba(255,255,255,.06)'); hair.addColorStop(1, 'rgba(255,255,255,.17)');
+    capsule(bx + .5, by + .5, w - 1, h - 1); ctx.strokeStyle = hair; ctx.lineWidth = 1; ctx.stroke();
+    // ⑨ 顶部内弧 catchlight（随指针横移）
+    const lx2 = cx + (P.on ? (P.x - cx) / w : 0) * w * .15;
+    ctx.save(); capsule(bx, by, w, h); ctx.clip();
+    ctx.beginPath(); ctx.rect(lx2 - w * .32, by, w * .64, h * .5); ctx.clip();
+    const cg = ctx.createLinearGradient(lx2 - w * .30, 0, lx2 + w * .30, 0);
+    cg.addColorStop(0, 'rgba(255,255,255,0)'); cg.addColorStop(.5, `rgba(255,255,255,${Math.min(1, .48 + S.press * .32).toFixed(3)})`); cg.addColorStop(1, 'rgba(255,255,255,0)');
+    capsule(bx + 2.8, by + 2.8, w - 5.6, h - 5.6); ctx.strokeStyle = cg; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.restore();
+  }
+  // 液面起伏曲线
+  function waveY(x, g, t, base) {
+    const amp = 2.6 + Math.min(10.5, Math.abs(S.sloshV) * .95) + S.flash * 2.4;
+    return base + S.tilt * (x - g.x) / g.w + Math.sin(x * .036 + t * 2.7) * amp + Math.sin(x * .017 - t * 1.6 + 1.3) * amp * .7;
+  }
+  function frame(now) {
+    const t = reduce ? 2.4 : (now - t0) / 1000;
+    const g = geo(), { x: cx, y: cy, w, h } = g, bx = cx - w / 2, by = cy - h / 2;
+    // 底：深靛近黑
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .78);
+    bg.addColorStop(0, '#0f1424'); bg.addColorStop(.45, '#080a12'); bg.addColorStop(1, '#04050a');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 状态
+    const inZone = P.on && Math.abs(P.x - cx) < w * .60 && Math.abs(P.y - cy) < h * 1.0;
+    S.hov += ((inZone ? 1 : 0) - S.hov) * .14;
+    if (!reduce) {
+      S.pressV += (-S.press * 260 - S.pressV * 20) / 60; S.press += S.pressV / 60;
+      // 液面：弹簧-阻尼回弹 + 指针倾斜 + 按下液面下压
+      S.sloshV += (-S.slosh * 26 - S.sloshV * 3.2) / 60;
+      S.slosh += S.sloshV / 60;
+      if (P.on) { const vx = (P.x - S.lastX); S.tiltT = Math.max(-15, Math.min(15, -vx * 26)); }
+      else S.tiltT = 0;
+      S.tilt += (S.tiltT - S.tilt) * .08;
+    } else S.press = 0;
+    S.lastX = P.x;
+    S.flash = Math.max(0, S.flash - (reduce ? .02 : .022));
+    for (let i = rings.length - 1; i >= 0; i--) { rings[i].age += reduce ? .02 : 1 / 60; if (rings[i].age > .95) rings.splice(i, 1); }
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i]; d.life += reduce ? .02 : 1 / 60; if (d.life > d.max) { drops.splice(i, 1); continue; }
+      d.y -= d.vy / 60; d.x += Math.sin(d.life * 4 + d.seed) * .3;
+    }
+
+    // 弹簧缩放（hover 轻抬 +0.8%，按下压到 -3% 再回弹）
+    const sc = 1 + S.hov * .008 - S.press * .030;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+    drawGlass(g, {
+      top: '#1e2638', mid: '#0f1522', bot: '#080b13', sheen: .15, bottomShade: .28, rimBot: '186,210,250',
+      content: (bx, by, w, h) => {
+        // 玻璃壁内缩 5px：液体在玻璃壁里面，边上有玻璃厚度
+        ctx.save(); capsule(bx + 5, by + 5, w - 10, h - 10); ctx.clip();
+        const base = cy + h * (.10 + S.flash * .012 + S.press * .030);
+        // 液体主体：四段蓝（液面亮蓝 → 中蓝 → 深蓝 → 底暗）
+        const liq = ctx.createLinearGradient(0, cy - h * .30, 0, cy + h * .52);
+        liq.addColorStop(0, '#6f95f2'); liq.addColorStop(.22, '#4066d6'); liq.addColorStop(.62, '#22399a'); liq.addColorStop(1, '#0d1a4e');
+        ctx.beginPath(); ctx.moveTo(bx, by + h);
+        for (let x = bx; x <= bx + w; x += 5) ctx.lineTo(x, waveY(x, g, t, base));
+        ctx.lineTo(bx + w, by + h); ctx.closePath();
+        ctx.fillStyle = liq; ctx.fill();
+        // 液面亮线 + 下方第二道折射亮带
+        ctx.beginPath();
+        for (let x = bx; x <= bx + w; x += 5) { const yy = waveY(x, g, t, base); x === bx ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); }
+        ctx.strokeStyle = `rgba(${HI},.88)`; ctx.lineWidth = 1.9; ctx.stroke();
+        ctx.beginPath();
+        for (let x = bx; x <= bx + w; x += 6) { const yy = waveY(x, g, t * .8, base) + 8 + Math.sin(x * .03 + t) * 2.6; x === bx ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); }
+        ctx.strokeStyle = `rgba(${HI},.26)`; ctx.lineWidth = 1.1; ctx.stroke();
+        // 气泡：12 颗小亮点在液面下缓慢上浮
+        for (let i = 0; i < 12; i++) {
+          const seed = i * 13.7, px = bx + w * (.10 + .80 * ((Math.sin(seed) + 1) / 2));
+          const span = cy + h * .40 - (base - 6);
+          const yy = base + 4 + ((t * (8 + (i % 4) * 3) + i * 37) % Math.max(20, span));
+          const rr = 1.1 + (i % 3) * .7;
+          if (yy < waveY(px, g, t, base) + 6) continue;
+          ctx.beginPath(); ctx.arc(px + Math.sin(t * 1.6 + seed) * 4, yy, rr, 0, TAU);
+          ctx.fillStyle = `rgba(${HI},${(.20 + (i % 3) * .09).toFixed(2)})`; ctx.fill();
+        }
+        // 拍打时溅起的小液珠（≤ 10 颗，贴液面）
+        for (const d of drops) {
+          const k = d.life / d.max, a = (1 - k) * .7;
+          ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU);
+          ctx.fillStyle = `rgba(${HI},${a.toFixed(3)})`; ctx.fill();
+        }
+        // 点击：贴液内的小涟漪（≤ 半径 46px 等效）
+        for (const r of rings) {
+          const k = r.age / .95, rad = 8 + k * 46;
+          ctx.beginPath(); ctx.ellipse(r.x, r.y, rad, rad * .40, 0, 0, TAU);
+          ctx.strokeStyle = `rgba(226,238,255,${((1 - k) * .62).toFixed(3)})`; ctx.lineWidth = 1.4; ctx.stroke();
+        }
+        ctx.restore(); // 内层液 clip end
+        // 玻璃壁：贴着胶囊内缘 5px 的一圈厚壁（折射暗边 + 细亮线），让液体“装在玻璃里”
+        capsule(bx + 3.0, by + 3.0, w - 6.0, h - 6.0); ctx.strokeStyle = 'rgba(6,10,22,.55)'; ctx.lineWidth = 4.4; ctx.stroke();
+        capsule(bx + 5.2, by + 5.2, w - 10.4, h - 10.4); ctx.strokeStyle = `rgba(${HI},.26)`; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+    });
+    // 标签：SF 风格 600 字重 + 轻投影
+    const label = S.flash > .35 ? 'TOUCHED' : 'TACTILE';
+    const fs = Math.max(11, Math.round(h * .20));
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.42)'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
+    spaced(label, cx, cy - h * .11, fs * .14, `600 ${fs}px -apple-system, "SF Pro Display", "Segoe UI", Inter, sans-serif`, `rgba(244,248,255,${(.93 + S.flash * .07).toFixed(3)})`);
+    ctx.restore();
+    ctx.restore();
+
+    document.getElementById('st').textContent = S.flash > .35 ? 'TOUCHED' : (S.hov > .5 ? 'HOVER' : 'IDLE');
+    document.getElementById('sl').textContent = Math.min(1, Math.abs(S.sloshV) / 18).toFixed(2);
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    const g = geo();
+    if (reduce) { S.sloshV = 0; S.flash = 1; }
+    else { S.pressV += 14; S.sloshV += (e.clientX < g.x ? 1 : -1) * 12; S.flash = 1; }
+    rings.push({ x: Math.max(g.x - g.w * .36, Math.min(g.x + g.w * .36, e.clientX)), y: g.y + g.h * .10, age: 0 });
+    if (rings.length > 3) rings.shift();
+    for (let i = 0; i < 10; i++) drops.push({ x: e.clientX + (Math.random() - .5) * 40, y: g.y + g.h * .05, vy: 40 + Math.random() * 70, r: 1.1 + Math.random() * 1.6, life: 0, max: .45 + Math.random() * .3, seed: Math.random() * 9 });
+    if (reduce) frame(performance.now());
+  });
+  addEventListener('resize', resize);
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

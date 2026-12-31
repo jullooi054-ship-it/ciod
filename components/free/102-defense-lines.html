@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>防线 · 雨线 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0a0702;color:#f5f3ef;
+    font-family:"Cormorant Garamond","Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 46%, transparent 52%, rgba(3,2,1,.78) 100%),
+               linear-gradient(180deg, rgba(6,4,1,.66) 0%, transparent 24%, transparent 76%, rgba(4,3,1,.72) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,42px);pointer-events:none;z-index:2}
+  .badge{display:inline-block;padding:5px 10px;border:1px solid rgba(255,178,71,.22);background:rgba(26,17,5,.80);
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:9px;letter-spacing:.22em;text-transform:uppercase;
+    color:rgba(255,178,71,.82)}
+  h1{margin-top:16px;font-size:clamp(34px,5vw,66px);font-weight:300;letter-spacing:.02em;line-height:1;color:#f5f3ef}
+  h1 em{font-style:normal;color:#ffb247;font-weight:300}
+  .sub{margin-top:14px;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:11px;font-weight:300;letter-spacing:.20em;color:rgba(245,243,239,.44);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:10px;letter-spacing:.22em;color:rgba(245,243,239,.32);
+    line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(255,178,71,.72)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:10px;letter-spacing:.18em;
+    color:rgba(245,243,239,.34);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(255,178,71,.55);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:9px;letter-spacing:.14em}.meta{display:none}.hint{bottom:24px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="badge">YANJIE ORIGINAL / BATCH 02 / NO.102</div>
+  <h1>防线<em> · </em>雨线</h1>
+  <div class="sub">Defense Line — Intercepted Rain · Canvas 2D</div>
+</header>
+<div class="hint"><i></i>移动指针移动防线 · 点击沿防线扫出一道脉冲</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">AMBER SHIELD FIELD · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2, R = (a, b) => a + Math.random() * (b - a);
+  // 配色照复刻站 Cyber Defenses：暖黑底 #120c03 / #030303 + 琥珀火焰 #ffb247 → #cc7700，不用青绿
+  const AMB = '255,178,71';
+  const EMB = '204,119,0';
+  const CRM = '245,226,190';
+  let W = 1, H = 1, DPR = 1;
+  let baseY = 0, amp = 0, domeW = 0, sx = 0, sxT = 0;
+  let drops = [], impacts = [];
+  let pulse = 0, pulseX = 0, pulseT = 9;
+  const ptr = { x: 0, y: 0 };
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    baseY = H * (W < 600 ? 0.60 : 0.645);     // F1：尺寸先定，再算防线与雨线
+    amp = H * 0.085; domeW = W * (W < 600 ? 0.34 : 0.26);
+    sx = sxT = W * 0.5;
+    const n = W < 600 ? 120 : 230;
+    drops = [];
+    for (let i = 0; i < n; i++) drops.push(spawn(true));
+    impacts = [];
+  }
+  function spawn(init) {
+    const len = R(18, 86) * (W < 600 ? 0.8 : 1);
+    const k = Math.random();
+    return {
+      x: Math.random() * W,
+      y: init ? Math.random() * H : R(-140, -len),
+      len, v: R(520, 1150), w: R(0.8, 1.6), a: R(0.12, 0.48),
+      tone: k < 0.14 ? 'crm' : (k < 0.34 ? 'emb' : 'amb'),   // 少量奶白细丝 + 深琥珀，主调恒为琥珀
+      dx: R(-0.05, 0.05)
+    };
+  }
+  function shieldY(x) {
+    const d = (x - sx) / domeW;
+    return baseY - amp * Math.exp(-d * d) - 6 * Math.sin(x * 0.012 + t * 1.4) * Math.exp(-d * d * .4);
+  }
+  addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 140); }, { passive: true });
+  addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY; sxT = Math.max(W * 0.18, Math.min(W * 0.82, e.clientX)); }, { passive: true });
+  addEventListener('pointerdown', e => {
+    ptr.x = e.clientX; ptr.y = e.clientY;
+    sxT = Math.max(W * 0.18, Math.min(W * 0.82, e.clientX));
+    pulse = 1; pulseT = 0; pulseX = sxT;
+  });
+
+  resize();
+  let last = performance.now(), t = 0;
+
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    t += reduce ? 0 : dt;
+    sx += (sxT - sx) * Math.min(1, dt * 4.5);
+    if (pulseT < 9) { pulseT += dt; if (pulseT > 1.55) { pulseT = 9; pulse = 0; } }
+
+    // 背景：暖黑（#120c03 中心 → #030302 边缘），带一层低处的琥珀环境晕
+    const bg = ctx.createRadialGradient(W * .5, baseY * 1.05, 0, W * .5, baseY, Math.max(W, H) * .8);
+    bg.addColorStop(0, '#1a1207'); bg.addColorStop(.45, '#0e0904'); bg.addColorStop(1, '#030302');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const amb = ctx.createRadialGradient(W * .5, baseY + 30, 0, W * .5, baseY + 30, Math.max(W * .62, 420));
+    amb.addColorStop(0, `rgba(${EMB},.13)`); amb.addColorStop(.55, `rgba(${EMB},.05)`); amb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = amb; ctx.fillRect(0, 0, W, H);
+
+    // 背景标尺线：暖白 3.5%
+    ctx.strokeStyle = 'rgba(245,226,190,.035)'; ctx.lineWidth = 1;
+    for (let y = 100; y < H; y += 84) { ctx.beginPath(); ctx.moveTo(0, Math.round(y) + .5); ctx.lineTo(W, Math.round(y) + .5); ctx.stroke(); }
+
+    // 点击脉冲：沿防线从左向右扫过（短促）
+    let pf = -1e4, pa = 0;
+    if (pulseT < 1.55 && pulse > 0) { pf = pulseX + (pulseT - 0.08) * (W * 0.62); pa = Math.max(0, 1 - pulseT / 1.5); }
+
+    // 受保护区域：防线以下的暖琥珀护罩，很薄
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 8) ctx.lineTo(x, shieldY(x));
+    ctx.lineTo(W, H); ctx.closePath();
+    const pz = ctx.createLinearGradient(0, baseY - amp, 0, H);
+    pz.addColorStop(0, `rgba(${EMB},.20)`); pz.addColorStop(.5, `rgba(${EMB},.085)`); pz.addColorStop(1, 'rgba(8,5,1,0)');
+    ctx.fillStyle = pz; ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = `rgba(${AMB},.045)`; ctx.lineWidth = 1;
+    for (let x = -H; x < W + H; x += 22) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + H, baseY - amp); ctx.stroke(); }
+    ctx.restore();
+
+    // 雨线：暖色雨丝，撞到防线就停 → 溅起小火花
+    ctx.lineCap = 'butt';
+    for (let i = 0; i < drops.length; i++) {
+      const d = drops[i];
+      if (!reduce) { d.y += d.v * dt * (1 + 0.35 * pulse * (pulseT < 0.9 ? 1 : 0)); d.x += d.dx * d.v * dt; }
+      const sy = shieldY(d.x);
+      if (d.y >= sy) {
+        if (impacts.length < 70) impacts.push({ x: d.x, y: sy, t0: now, tone: d.tone });
+        Object.assign(d, spawn(false)); continue;
+      }
+      if (d.x < -20) d.x = W + 10; else if (d.x > W + 20) d.x = -10;
+      if (d.y < sy) {
+        const tailY = d.y - d.len, hy = d.y, ty = Math.max(tailY, -10);
+        const col = d.tone === 'crm' ? CRM : (d.tone === 'emb' ? EMB : AMB);
+        ctx.strokeStyle = `rgba(${col},${(d.a * 0.30).toFixed(3)})`; ctx.lineWidth = d.w;
+        ctx.beginPath(); ctx.moveTo(d.x - d.dx * d.len, ty); ctx.lineTo(d.x, hy); ctx.stroke();
+        const hl = Math.min(d.len * 0.28, 24);
+        ctx.strokeStyle = `rgba(${col},${d.a.toFixed(3)})`; ctx.lineWidth = d.w + 0.25;
+        ctx.beginPath(); ctx.moveTo(d.x - d.dx * hl, hy - hl); ctx.lineTo(d.x, hy); ctx.stroke();
+      }
+    }
+
+    // 撞击点：小弧 + 1.6px 火星（半径收到 14px，不炸开）
+    for (let i = impacts.length - 1; i >= 0; i--) {
+      const im = impacts[i]; const age = (now - im.t0) / 1000;
+      if (age > 0.42) { impacts.splice(i, 1); continue; }
+      const a = 1 - age / 0.42;
+      const col = im.tone === 'crm' ? CRM : AMB;
+      ctx.strokeStyle = `rgba(${col},${(a * .34).toFixed(3)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(im.x, im.y, 1.5 + age * 14, Math.PI, TAU); ctx.stroke();
+      ctx.fillStyle = `rgba(${col},${(a * .86).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(im.x, im.y, 1.5, 0, TAU); ctx.fill();
+    }
+
+    // 防线：三条平行弧（主弧 1.6px + 两层扩散），横向渐变 透明→琥珀→透明，无重发光
+    const layers = [{ off: 0, lw: 1.6, al: .92 }, { off: 11, lw: 1.0, al: .30 }, { off: 22, lw: 0.8, al: .14 }];
+    for (let L = 0; L < layers.length; L++) {
+      const ly = layers[L];
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 6) {
+        let y = shieldY(x) + ly.off;
+        if (pf > -1000) { const dd = Math.abs(x - pf); y -= 7 * Math.exp(-dd * dd / 2400) * pa; }
+        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, `rgba(${EMB},0)`);
+      g.addColorStop(.28, `rgba(${AMB},${(ly.al * .62).toFixed(2)})`);
+      g.addColorStop(.5, `rgba(255,214,150,${ly.al})`);
+      g.addColorStop(.72, `rgba(${AMB},${(ly.al * .62).toFixed(2)})`);
+      g.addColorStop(1, `rgba(${EMB},0)`);
+      ctx.strokeStyle = g; ctx.lineWidth = ly.lw; ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    // 主弧上的刻度：暖白 16%，每 30px 一根短刻线
+    ctx.strokeStyle = `rgba(${CRM},.18)`; ctx.lineWidth = 1;
+    for (let x = 18; x < W; x += 30) {
+      const y = shieldY(x);
+      ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 10); ctx.stroke();
+    }
+    // 脉冲高亮：只 34px 的小暖斑 + 一道短竖线，不铺满屏
+    if (pf > -1000) {
+      const y = shieldY(pf);
+      const g2 = ctx.createRadialGradient(pf, y, 0, pf, y, 34);
+      g2.addColorStop(0, `rgba(255,224,178,${(0.24 * pa).toFixed(3)})`); g2.addColorStop(1, 'rgba(255,224,178,0)');
+      ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(pf, y, 34, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(${CRM},${(0.42 * pa).toFixed(3)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pf, y - 10); ctx.lineTo(pf, y + 8); ctx.stroke();
+    }
+    // 防线峰顶标记（当前防线中心）：琥珀细环 + 小点
+    const topY = shieldY(sx);
+    ctx.strokeStyle = `rgba(${AMB},.70)`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(sx, topY, 6, 0, TAU); ctx.stroke();
+    ctx.fillStyle = `rgba(255,228,186,.9)`; ctx.beginPath(); ctx.arc(sx, topY, 1.6, 0, TAU); ctx.fill();
+
+    // 指针落点小十字：暖白 26%
+    ctx.strokeStyle = `rgba(${CRM},.26)`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(ptr.x - 6, ptr.y); ctx.lineTo(ptr.x + 6, ptr.y); ctx.moveTo(ptr.x, ptr.y - 6); ctx.lineTo(ptr.x, ptr.y + 6); ctx.stroke();
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

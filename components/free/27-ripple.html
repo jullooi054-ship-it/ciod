@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>字阵 · 波前扩散 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#08090b;color:#ece6d8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 48%, transparent 52%, rgba(4,4,5,.78) 100%),
+               linear-gradient(180deg, rgba(4,4,5,.72) 0%, rgba(4,4,5,.2) 22%, transparent 34%, transparent 80%, rgba(4,4,5,.66) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(240,196,138,.66);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f0eadb}
+  h1 em{font-style:normal;color:#f0c48a;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(236,230,216,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(236,230,216,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(240,196,138,.8)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(236,230,216,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(240,196,138,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta .long{display:none}.hint{bottom:74px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 01 · NO.27</div>
+  <h1>字阵<em> · </em>波前扩散</h1>
+  <div class="sub">Glyph Tide — Canvas 2D</div>
+</header>
+<div class="hint"><i></i>移动或点击，让字阵随波起落</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL GLYPH WAVE FIELD · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 1, H = 1, DPR = 1, cells = [];
+  // 自写字句：48 字，循环铺满字阵
+  const TEXT = '风过水面字随波起落光在夜里慢慢铺成一整张安静的网我们从中读出回声与潮汐的方向山不说话只把影子递给了更远的地方';
+  const waves = [];
+  let lastMove = 0, autoT = 0;
+
+  function build() {
+    cells = [];
+    const small = W < 600;
+    const cell = small ? 34 : 52;
+    const cols = Math.ceil(W / cell) + 1, rows = Math.ceil(H / cell) + 1;
+    const ox = (W - (cols - 1) * cell) / 2, oy = (H - (rows - 1) * cell) / 2;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const idx = (r * cols + c) % TEXT.length;
+      cells.push({ x: ox + c * cell, y: oy + r * cell, ch: TEXT[idx], r, c, bias: ((r * 7 + c * 3) % 11) / 11 });
+    }
+    cv._cell = cell; cv._rows = rows;
+  }
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    build();
+  }
+  addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 140); }, { passive: true });
+
+  function addWave(x, y, amp) { waves.push({ x, y, t0: performance.now() / 1000, amp }); if (waves.length > 14) waves.shift(); }
+  let lastPX = -999, lastPY = -999;
+  addEventListener('pointermove', e => {
+    const dx = e.clientX - lastPX, dy = e.clientY - lastPY;
+    const now = performance.now();
+    if (lastPX < -100 || (dx * dx + dy * dy > 900 && now - lastMove > 90)) {
+      lastPX = e.clientX; lastPY = e.clientY; lastMove = now;
+      addWave(e.clientX, e.clientY, 0.9);
+    }
+  }, { passive: true });
+  addEventListener('pointerdown', e => { lastPX = e.clientX; lastPY = e.clientY; addWave(e.clientX, e.clientY, 1.3); });
+
+  // 预热：开场放两圈波
+  resize();
+  const t0 = performance.now() / 1000;
+  addWave(W * .5, H * .52, 0.9);
+  waves.push({ x: W * .5, y: H * .52, t0: t0 + .5, amp: .6 });
+
+  let last = performance.now();
+  const SPEED = 380, WIDTH = 92;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const t = now / 1000;
+    ctx.clearRect(0, 0, W, H);
+
+    // 背景：暗炭 + 极淡的中心暖雾
+    const bg = ctx.createRadialGradient(W * .5, H * .52, 0, W * .5, H * .52, Math.max(W, H) * .7);
+    bg.addColorStop(0, 'rgba(30,26,22,.38)'); bg.addColorStop(.55, 'rgba(12,12,14,.42)'); bg.addColorStop(1, 'rgba(8,9,11,0)');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // 环境自发波：没有输入时每 2.6s 从随机点起一圈
+    if (!reduce && t - autoT > 2.6) { autoT = t; addWave(W * (.2 + Math.random() * .6), H * (.3 + Math.random() * .45), .95); }
+
+    // 计算每个字的振幅
+    const cell = cv._cell || 42;
+    const fsBase = cell * 0.60;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `300 ${fsBase}px "SF Mono","Menlo","Consolas","Songti SC","STSong","PingFang SC",serif`;
+    for (let i = 0; i < cells.length; i++) {
+      const cnode = cells[i];
+      let amp = 0;
+      for (let w = 0; w < waves.length; w++) {
+        const wv = waves[w];
+        const age = t - wv.t0;
+        if (age < 0 || age > 3.4) continue;
+        const d = Math.hypot(cnode.x - wv.x, cnode.y - wv.y);
+        const front = age * SPEED;
+        const g = Math.exp(-Math.pow((d - front) / WIDTH, 2));
+        const decay = Math.exp(-age * 0.72) * wv.amp;
+        amp += g * decay;
+        // 前沿之后留一点余波
+        if (d < front) amp += 0.16 * decay * Math.exp(-(front - d) / 140);
+      }
+      amp = Math.min(1, amp);
+      // 静息态：很暗的底字，逐格略有明暗（避免死板）
+      const base = 0.065 + 0.035 * cnode.bias;
+      if (amp < 0.01) {
+        ctx.fillStyle = `rgba(150,150,140,${base})`;
+        ctx.fillText(cnode.ch, cnode.x, cnode.y);
+        continue;
+      }
+      const dy = -amp * 22;
+      const sc = 1 + amp * 0.72;
+      // 颜色：暗灰 → 暖纸 → 金色波峰
+      let cr, cg, cb;
+      if (amp < .55) { const k = amp / .55; cr = 150 + (236 - 150) * k; cg = 150 + (230 - 150) * k; cb = 140 + (216 - 140) * k; }
+      else { const k = (amp - .55) / .45; cr = 236 + (244 - 236) * k; cg = 230 + (190 - 230) * k; cb = 216 + (126 - 216) * k; }
+      ctx.save();
+      ctx.translate(cnode.x, cnode.y + dy);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = `rgba(${cr | 0},${cg | 0},${cb | 0},${(0.18 + amp * .78).toFixed(3)})`;
+      ctx.fillText(cnode.ch, 0, 0);
+      ctx.restore();
+    }
+    // 波前细圈：给文字波一个可读的轮廓
+    for (let w = 0; w < waves.length; w++) {
+      const wv = waves[w], age = t - wv.t0;
+      if (age < 0 || age > 3.4) continue;
+      const rr = age * SPEED, al = Math.max(0, 1 - age / 3.4) * 0.22 * wv.amp;
+      ctx.strokeStyle = `rgba(240,196,138,${al})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(wv.x, wv.y, rr, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 清理过期波
+    for (let i = waves.length - 1; i >= 0; i--) if (t - waves[i].t0 > 3.5) waves.splice(i, 1);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

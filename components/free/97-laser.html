@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>激光四幕 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#020305;color:#eef1f4;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 50%, rgba(1,1,2,.58) 100%),
+               linear-gradient(180deg, rgba(2,3,5,.58) 0%, transparent 22%, transparent 78%, rgba(2,3,5,.66) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(228,87,46,.82);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2f3f5}
+  h1 em{font-style:normal;color:#e4572e;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,241,244,.48);text-transform:uppercase}
+  .act{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;text-transform:uppercase}
+  .act .k{font-size:10px;letter-spacing:.3em;color:rgba(238,241,244,.40)}
+  .act .v{margin-top:8px;font-size:15px;letter-spacing:.16em;color:#ffb59f;font-weight:400}
+  .tabs{position:fixed;left:50%;bottom:clamp(54px,7.6vh,80px);transform:translateX(-50%);display:flex;gap:8px;z-index:4;flex-wrap:wrap;justify-content:center;max-width:92vw}
+  .tabs button{padding:8px 14px;border-radius:999px;border:1px solid rgba(228,87,46,.28);background:rgba(4,5,8,.60);color:rgba(238,241,244,.66);
+    font:500 10px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:all .2s}
+  .tabs button:hover{border-color:rgba(228,87,46,.7);color:#fff}
+  .tabs button.on{background:rgba(228,87,46,.26);border-color:rgba(255,150,120,.8);color:#fff3ee}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(238,241,244,.44);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(228,87,46,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,241,244,.40);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(228,87,46,.88)}
+  @media (max-width:700px){.meta{display:none}.hint{bottom:16px;display:none}.sub{font-size:10px;letter-spacing:.2em}.tabs{bottom:20px}.act{display:none}h1{font-size:28px;letter-spacing:.06em}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 03 · NO.97</div>
+  <h1>激光四幕<em> · </em>一线之间</h1>
+  <div class="sub">Laser — Junction / Blade / Vanishing / Relay · Canvas 2D</div>
+</header>
+<div class="act"><div class="k">ACT <span id="ai">01 / 04</span></div><div class="v" id="an">MATRIX JUNCTION</div></div>
+<div class="tabs" id="tabs"></div>
+<div class="hint"><i></i>移动指针引导光束 · 点击放出一道脉冲</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>LASER STUDIES · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const NAMES = [['MATRIX JUNCTION', '交汇'], ['ATMOSPHERIC BLADE', '光刃'], ['VANISHING ARRAY', '消隐'], ['HALFTONE RELAY', '半调']];
+  const HOT = '228,87,46', HOTC = '255,214,196';
+  let W = 1, H = 1, DPR = 1, act = 0, surge = 0, t0 = performance.now();
+  const P = { x: 0, y: 0, on: false, sx: 0, sy: 0 }, pulses = [], sparks = [];
+  const tabs = document.getElementById('tabs');
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.on) { P.x = W * .5; P.y = H * .48; P.sx = P.x; P.sy = P.y; }
+  }
+  function buildTabs() {
+    tabs.innerHTML = '';
+    NAMES.forEach((n, i) => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.textContent = ['I', 'II', 'III', 'IV'][i] + ' ' + n[1];
+      b.className = i === act ? 'on' : '';
+      b.addEventListener('click', ev => { ev.stopPropagation(); act = i; pulses.length = 0; buildTabs(); if (reduce) frame(0); });
+      tabs.appendChild(b);
+    });
+    document.getElementById('ai').textContent = '0' + (act + 1) + ' / 04';
+    document.getElementById('an').textContent = NAMES[act][0];
+  }
+  function beam(x1, y1, x2, y2, w, a) {
+    ctx.strokeStyle = `rgba(${HOT},${(a * .22).toFixed(3)})`; ctx.lineWidth = w * 5.5;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.strokeStyle = `rgba(${HOT},${(a * .55).toFixed(3)})`; ctx.lineWidth = w * 1.9;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.strokeStyle = `rgba(${HOTC},${(a * .95).toFixed(3)})`; ctx.lineWidth = w * .62;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+
+  // 01 交汇：三座发射点把光束射向指针处的交汇点
+  function drawJunction(t) {
+    const T = { x: P.sx, y: P.sy };
+    const A = [[W * .12, H * .80], [W * .88, H * .80], [W * .50, H * .14]];
+    ctx.globalCompositeOperation = 'lighter';
+    A.forEach((a, i) => {
+      beam(a[0], a[1], T.x, T.y, 1.5, .82);
+      // 发射口小座
+      ctx.fillStyle = 'rgba(238,241,244,.10)'; ctx.beginPath(); ctx.arc(a[0], a[1], 13, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(238,241,244,.25)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = `rgba(${HOTC},.9)`; ctx.beginPath(); ctx.arc(a[0], a[1], 2.4, 0, TAU); ctx.fill();
+    });
+    // 交汇光晕（克制：88px 以内）
+    const g = ctx.createRadialGradient(T.x, T.y, 0, T.x, T.y, 86);
+    g.addColorStop(0, `rgba(${HOTC},${(.55 + surge * .3).toFixed(3)})`);
+    g.addColorStop(.16, `rgba(${HOT},${(.42 + surge * .2).toFixed(3)})`);
+    g.addColorStop(.46, `rgba(${HOT},.10)`);
+    g.addColorStop(1, 'rgba(228,87,46,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(T.x, T.y, 86, 0, TAU); ctx.fill();
+    // 细环
+    ctx.strokeStyle = `rgba(${HOTC},${(.34 + surge * .3).toFixed(3)})`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(T.x, T.y, 20 + Math.sin(t * 2) * 2 + surge * 10, 0, TAU); ctx.stroke();
+    // 散粒
+    for (let i = 0; i < 7; i++) {
+      const a = t * (.5 + i * .07) + i * 1.7, r = 26 + i * 5 + Math.sin(t * 1.4 + i) * 4;
+      ctx.fillStyle = `rgba(${HOTC},.55)`; ctx.beginPath(); ctx.arc(T.x + Math.cos(a) * r, T.y + Math.sin(a) * r * .72, 1.2, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 02 大气光刃：底部一点斜劈一道亮刃，雾里带出锥形体积光
+  function drawBlade(t) {
+    const pivotX = W * (.5 + (P.sx / W - .5) * .7);
+    const tilt = (P.sx / W - .5) * 1.05 + Math.sin(t * .55) * .12;
+    const px = pivotX, py = H * 1.04;
+    const L = H * 1.55;
+    const ang = -Math.PI / 2 + tilt;
+    const ex = px + Math.cos(ang) * L, ey = py + Math.sin(ang) * L;
+    ctx.globalCompositeOperation = 'lighter';
+    // 锥形体积雾
+    const nx = Math.cos(ang + Math.PI / 2), ny = Math.sin(ang + Math.PI / 2);
+    const fan = 150;
+    const g = ctx.createLinearGradient(px, py, ex, ey);
+    g.addColorStop(0, `rgba(${HOT},.16)`); g.addColorStop(.45, `rgba(${HOT},.075)`); g.addColorStop(1, 'rgba(228,87,46,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ex + nx * fan, ey + ny * fan); ctx.lineTo(ex - nx * fan, ey - ny * fan); ctx.lineTo(px, py); ctx.fill();
+    beam(px, py, ex, ey, 1.7 + surge * 1.2, .85);
+    // 地面落点光斑
+    ctx.fillStyle = `rgba(${HOT},.20)`;
+    ctx.beginPath(); ctx.ellipse(px, py - 4, 130, 16, 0, 0, TAU); ctx.fill();
+    // 刃口附近被照亮的浮尘
+    for (let i = 0; i < 16; i++) {
+      const k = ((i * 61) % 100) / 100;
+      const d = 90 + k * L * .8;
+      const side = (((i * 37) % 100) / 100 - .5) * 2 * fan * .8;
+      const x = px + Math.cos(ang) * d + nx * side, y = py + Math.sin(ang) * d + ny * side;
+      ctx.fillStyle = `rgba(${HOTC},${(.10 + (.5 - Math.abs(side / fan)) * .25).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(x + Math.sin(t + i) * 8, y, 1.1, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 03 消隐阵列：竖向细线阵列，指针处张开一个菱形空洞
+  function drawVanishing(t) {
+    const gap = 24, top = H * .16, bot = H * .84;
+    const R = Math.min(W, H) * .22;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let x = gap; x < W; x += gap) {
+      const d = Math.abs(x - P.sx);
+      const hole = P.on ? Math.max(0, Math.min(1, 1 - d / R)) : 0;
+      const ins = hole * hole * (3 - 2 * hole) * (H * .26);
+      const wave = .5 + .5 * Math.sin(t * 1.5 - x * .022);
+      let alpha = .13 + wave * .12;
+      // 指针附近亮
+      alpha += Math.max(0, 1 - d / (R * .55)) * .42;
+      // 脉冲扫过
+      for (const p of pulses) {
+        const dd = Math.abs(x - p.x);
+        alpha += Math.exp(-(dd * dd) / (2 * 26 * 26)) * (1 - p.age / .9) * .7;
+      }
+      alpha = Math.min(.95, alpha);
+      const y1 = top + ins, y2 = bot - ins;
+      if (y2 - y1 < 4) continue;
+      ctx.strokeStyle = `rgba(${HOT},${(alpha * .45).toFixed(3)})`; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke();
+      ctx.strokeStyle = `rgba(${HOTC},${(alpha * .9).toFixed(3)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke();
+    }
+    // 空洞中心细环
+    if (P.on) {
+      ctx.strokeStyle = `rgba(${HOT},.42)`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(P.sx, (top + bot) / 2, 26 + surge * 8, 26 + surge * 8, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 04 半调接力：圆点网格，接力光沿折线路径跳动
+  function drawRelay(t) {
+    const gap = W < 600 ? 16 : 20;
+    // 接力节点路径（三站循环）
+    const nodes = [[W * .18, H * .34], [W * .82, H * .44], [W * .50, H * .70]];
+    const seg = (t * .42) % 3, a = Math.floor(seg), k = seg - a;
+    const kk = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const n1 = nodes[a], n2 = nodes[(a + 1) % 3];
+    const bx = n1[0] + (n2[0] - n1[0]) * kk, by = n1[1] + (n2[1] - n1[1]) * kk;
+    // 路径虚线
+    ctx.strokeStyle = 'rgba(238,241,244,.10)'; ctx.lineWidth = 1; ctx.setLineDash([3, 7]);
+    ctx.beginPath(); ctx.moveTo(nodes[0][0], nodes[0][1]); ctx.lineTo(nodes[1][0], nodes[1][1]); ctx.lineTo(nodes[2][0], nodes[2][1]); ctx.closePath(); ctx.stroke();
+    ctx.setLineDash([]);
+    const sigma = Math.min(W, H) * .085;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let y = gap; y < H; y += gap) {
+      for (let x = gap; x < W; x += gap) {
+        const db = Math.hypot(x - bx, y - by);
+        const lit = Math.exp(-(db * db) / (2 * sigma * sigma));
+        const dp = P.on ? Math.hypot(x - P.sx, y - P.sy) : 9999;
+        const nearP = Math.exp(-(dp * dp) / (2 * (sigma * .8) * (sigma * .8)));
+        let r = 1.0 + lit * 2.3 + nearP * 1.5;
+        let alpha = .14 + lit * .78 + nearP * .35;
+        for (const p of pulses) {
+          const dd = Math.abs(Math.hypot(x - p.x, y - p.y) - p.age * 620);
+          const pk = Math.exp(-(dd * dd) / (2 * 22 * 22)) * (1 - p.age / .9);
+          r = Math.max(r, 1.0 + pk * 2.4); alpha += pk * .8;
+        }
+        if (r > 1.25) {
+          ctx.fillStyle = lit + nearP > .25
+            ? `rgba(${HOTC},${Math.min(.9, alpha * .8).toFixed(3)})`
+            : `rgba(${HOT},${Math.min(.85, alpha * .62).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+        }
+        if (r > 1.55) { // 亮点的柔晕
+          ctx.fillStyle = `rgba(${HOT},${(alpha * .16).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, TAU); ctx.fill();
+        }
+      }
+    }
+    // 接力节点
+    nodes.forEach((n, i) => {
+      ctx.fillStyle = 'rgba(238,241,244,.28)'; ctx.beginPath(); ctx.arc(n[0], n[1], 3, 0, TAU); ctx.fill();
+    });
+    // 接力光核（半径 16 以内的小光核）
+    const g = ctx.createRadialGradient(bx, by, 0, bx, by, 30);
+    g.addColorStop(0, `rgba(${HOTC},.85)`); g.addColorStop(.3, `rgba(${HOT},.42)`); g.addColorStop(1, 'rgba(228,87,46,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, 30, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function frame(now) {
+    const t = reduce ? 5 : (now - t0) / 1000;
+    // 深场底 + 中心微微提亮
+    const bg = ctx.createRadialGradient(W * .5, H * .48, 0, W * .5, H * .48, Math.max(W, H) * .7);
+    bg.addColorStop(0, '#161c27'); bg.addColorStop(.5, '#0a0d14'); bg.addColorStop(1, '#040507');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 场内的暖雾（低饱和底光，抬中间调）
+    const haze = ctx.createRadialGradient(W * .5, H * .5, 0, W * .5, H * .5, Math.max(W, H) * .62);
+    haze.addColorStop(0, 'rgba(228,87,46,.11)'); haze.addColorStop(.5, 'rgba(160,72,48,.055)'); haze.addColorStop(1, 'rgba(120,60,40,0)');
+    ctx.fillStyle = haze; ctx.fillRect(0, 0, W, H);
+    // 地面微光
+    const fl = ctx.createLinearGradient(0, H * .70, 0, H);
+    fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(1, 'rgba(0,0,0,.30)');
+    ctx.fillStyle = fl; ctx.fillRect(0, H * .70, W, H * .3);
+
+    // 指针平滑跟随（指针离开时回到画中慢游）
+    let tx = P.x, ty = P.y;
+    if (!P.on) {
+      tx = W * (.5 + Math.sin(t * .33) * .28);
+      ty = H * (.48 + Math.cos(t * .27) * .14);
+    }
+    P.sx += (tx - P.sx) * .10; P.sy += (ty - P.sy) * .10;
+
+    surge *= .93;
+    for (let i = pulses.length - 1; i >= 0; i--) { pulses[i].age += 1 / 60; if (pulses[i].age > .9) pulses.splice(i, 1); }
+
+    if (act === 0) drawJunction(t);
+    else if (act === 1) drawBlade(t);
+    else if (act === 2) drawVanishing(t);
+    else drawRelay(t);
+
+    // 点击脉冲圈
+    for (const p of pulses) {
+      const k = p.age / .9;
+      ctx.strokeStyle = `rgba(${HOTC},${((1 - k) * .42).toFixed(3)})`; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 10 + k * 96, 0, TAU); ctx.stroke();
+    }
+    if (!reduce) requestAnimationFrame(frame);
+  }
+
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    if (!P.sx) { P.sx = e.clientX; P.sy = e.clientY; }
+    surge = 1; pulses.push({ x: e.clientX, y: e.clientY, age: 0 });
+    if (pulses.length > 3) pulses.shift();
+    if (reduce) frame(0);
+  });
+  addEventListener('resize', resize);
+  resize(); buildTabs();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

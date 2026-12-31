@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>霓虹字 · 弯管 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#05080c;color:#eef4ef;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 46%, transparent 50%, rgba(2,4,7,.76) 100%),
+               linear-gradient(180deg, rgba(3,6,9,.62) 0%, transparent 22%, transparent 78%, rgba(3,6,9,.70) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(155,227,207,.62);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#eef4ef}
+  h1 em{font-style:normal;color:#9be3cf;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,244,239,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,244,239,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(155,227,207,.72)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(238,244,239,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(155,227,207,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta{display:none}.hint{bottom:24px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 02 · NO.77</div>
+  <h1>霓虹字<em> · </em>弯管</h1>
+  <div class="sub">Glassblown Neon — Bent Tube Lettering · Canvas 2D</div>
+</header>
+<div class="hint"><i></i>靠近霓虹管会更亮 · 点击打出一串电火花</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL NEON TUBE RENDERER · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2, R = (a, b) => a + Math.random() * (b - a);
+  const FONT = '"PingFang SC","Noto Sans CJK SC","Noto Sans CJK JP","Microsoft YaHei",sans-serif';
+  const CH = [
+    { ch: '衍', col: [104, 230, 212], glow: [70, 200, 190] },   // 主色：磷光青
+    { ch: '界', col: [255, 182, 96], glow: [236, 150, 66] }      // 强调：暖琥珀（全画面唯一暖色）
+  ];
+  let W = 1, H = 1, DPR = 1, fs = 300, cx = 0, cy = 0, floorY = 0;
+  const ptr = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4 };
+  let surge = 0, surgeT = 9;
+  const sparks = [];
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const small = W < 600;
+    fs = small ? W * 0.37 : Math.min(W * 0.27, H * 0.42);
+    cx = W * 0.5; cy = H * (small ? 0.42 : 0.43);
+    floorY = H * (small ? 0.685 : 0.73);
+    ptr.x = ptr.tx = cx; ptr.y = ptr.ty = cy;
+  }
+  addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 140); }, { passive: true });
+  addEventListener('pointermove', e => { ptr.tx = e.clientX; ptr.ty = e.clientY; }, { passive: true });
+  addEventListener('pointerdown', e => {
+    ptr.tx = ptr.x = e.clientX; ptr.ty = ptr.y = e.clientY;
+    surge = 1; surgeT = 0;
+    for (let i = 0; i < 26; i++) {
+      const a = R(0, TAU), sp = R(40, 260);
+      sparks.push({ x: e.clientX, y: e.clientY, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: 1, t0: performance.now(), col: Math.random() < .3 ? [255, 190, 110] : [150, 240, 226] });
+    }
+  });
+
+  resize();
+  let last = performance.now(), t = 0;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`;
+  const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+  // 一根弯管：外晕 → 管体 → 内亮 → 白热芯 → 玻璃高光
+  function tube(ch, x, y, size, I, c) {
+    const col = c.col;
+    ctx.font = `900 ${size}px ${FONT}`;
+    // 外晕（叠加发光）
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.shadowColor = rgba(c.glow, 1); ctx.shadowBlur = size * 0.30;
+    ctx.strokeStyle = rgba(col, 0.42 * I); ctx.lineWidth = size * 0.055;
+    ctx.strokeText(ch, x, y); ctx.strokeText(ch, x, y);
+    ctx.restore();
+    // 管体（玻璃本体：彩色半透明）
+    ctx.shadowColor = rgba(c.glow, 0.9); ctx.shadowBlur = size * 0.075;
+    ctx.strokeStyle = rgba(col, 0.86 * I); ctx.lineWidth = size * 0.050;
+    ctx.strokeText(ch, x, y);
+    ctx.shadowBlur = 0;
+    // 未点亮时的暗玻璃边（灯暗时仍能看出管形）
+    ctx.strokeStyle = 'rgba(120,132,140,.20)'; ctx.lineWidth = size * 0.052;
+    ctx.strokeText(ch, x, y);
+    // 内亮层
+    ctx.strokeStyle = rgba(mixc(col, [255, 255, 255], 0.70), 0.82 * I); ctx.lineWidth = size * 0.021;
+    ctx.strokeText(ch, x, y);
+    // 白热芯
+    ctx.strokeStyle = rgba([255, 255, 248], 0.86 * I); ctx.lineWidth = size * 0.0075;
+    ctx.strokeText(ch, x, y);
+    // 玻璃高光：左上偏移一条细白线
+    ctx.strokeStyle = rgba([255, 255, 255], 0.30 * I); ctx.lineWidth = size * 0.0055;
+    ctx.strokeText(ch, x - size * 0.004, y - size * 0.006);
+  }
+
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    t += reduce ? 0 : dt;
+    if (surgeT < 9) { surgeT += dt; surge = Math.max(0, 1 - surgeT / 1.6); }
+    ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 5);
+    ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 5);
+
+    // 背景：夜墙 + 极淡砖缝 + 地面
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#070b10'); bg.addColorStop(.62, '#0a0f15'); bg.addColorStop(1, '#04070a');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 墙上的光晕（霓虹打在天花板与墙面上的反光）
+    const amb = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .62);
+    amb.addColorStop(0, 'rgba(46,120,118,.17)'); amb.addColorStop(.5, 'rgba(30,70,74,.07)'); amb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = amb; ctx.fillRect(0, 0, W, H);
+    // 砖缝
+    ctx.strokeStyle = 'rgba(140,190,196,.045)'; ctx.lineWidth = 1;
+    const bh = 42, bw = 104;
+    for (let y = 0, row = 0; y < floorY; y += bh, row++) {
+      ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.stroke();
+      for (let x = (row % 2 ? 0 : bw / 2); x < W; x += bw) {
+        ctx.beginPath(); ctx.moveTo(x + .5, y); ctx.lineTo(x + .5, Math.min(floorY, y + bh)); ctx.stroke();
+      }
+    }
+    // 地面：一条细亮线 + 湿地面
+    const fl = ctx.createLinearGradient(0, floorY, 0, H);
+    fl.addColorStop(0, 'rgba(24,44,48,.55)'); fl.addColorStop(1, 'rgba(4,8,12,.0)');
+    ctx.fillStyle = fl; ctx.fillRect(0, floorY, W, H - floorY);
+    ctx.strokeStyle = 'rgba(150,220,214,.16)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, floorY + .5); ctx.lineTo(W, floorY + .5); ctx.stroke();
+
+    // 地面倒影：把霓虹镜像画在湿地面上，低透明度并被地面渐变吞掉
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, floorY, W, H - floorY); ctx.clip();
+    ctx.translate(0, floorY * 2 + fs * 0.04); ctx.scale(1, -1);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.16; ctx.globalCompositeOperation = 'lighter';
+    const gap = fs * 1.04;
+    for (let k = 0; k < CH.length; k++) {
+      const x = cx + (k - (CH.length - 1) / 2) * gap;
+      tube(CH[k].ch, x, cy, fs, 0.9, CH[k]);
+    }
+    ctx.restore();
+
+    // 主霓虹字
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (let k = 0; k < CH.length; k++) {
+      const x = cx + (k - (CH.length - 1) / 2) * gap;
+      // 每根管自己的呼吸与偶发闪烁
+      let f = 0.86 + 0.14 * Math.sin(t * 17 + k * 1.4) * Math.sin(t * 2.3 + k * 0.7);
+      const cyc = ((t + k * 2.1) % 6.3 + 6.3) % 6.3;
+      if (cyc < 0.16) f *= 0.28 + 0.72 * (cyc / 0.16);
+      f = clamp(f, 0, 1.08);
+      const d = Math.hypot(ptr.x - x, ptr.y - cy) / (fs * 1.75);
+      const near = Math.exp(-d * d);
+      const I = clamp(f * (0.86 + 0.40 * near + 0.55 * surge), 0, 1.35);
+      tube(CH[k].ch, x, cy, fs, I, CH[k]);
+    }
+
+    // 字下的小标（很淡的刻线字）
+    ctx.font = `500 ${Math.max(10, fs * 0.062)}px "SF Mono","Menlo","Consolas",monospace`;
+    ctx.fillStyle = 'rgba(210,232,226,.42)';
+    const label = 'N I G H T   S I G N A L   ·   Y A N J I E   ·   2 0 2 6';
+    ctx.fillText(label, cx, cy + fs * 0.66);
+
+    // 点击火花
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i]; const age = (now - s.t0) / 1000;
+      if (age > 1.3) { sparks.splice(i, 1); continue; }
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 240 * dt; s.vx *= 0.985; s.vy *= 0.985;
+      const a = Math.max(0, 1 - age / 1.3);
+      ctx.strokeStyle = rgba(s.col, a * .9); ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 0.022, s.y - s.vy * 0.022); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // 指针处柔光
+    if (ptr.x > -1000) {
+      const g = ctx.createRadialGradient(ptr.x, ptr.y, 0, ptr.x, ptr.y, 46);
+      g.addColorStop(0, 'rgba(255,210,150,.10)'); g.addColorStop(1, 'rgba(255,210,150,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ptr.x, ptr.y, 46, 0, TAU); ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

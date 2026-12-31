@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>矩形按钮 · 廿三式 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{min-height:100%;overflow-x:hidden;background:#090807;color:#f2f0e8;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .topfade{position:fixed;left:0;right:0;top:0;height:clamp(196px,25vh,236px);z-index:3;pointer-events:none;background:linear-gradient(180deg,#090807 0%,#090807 60%,rgba(9,8,7,.92) 80%,rgba(9,8,7,0) 100%)}
+  .veil{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(125% 100% at 50% 50%, transparent 46%, rgba(4,4,4,.66) 100%),linear-gradient(180deg, rgba(5,5,5,.72) 0%, transparent 22%, transparent 80%, rgba(5,5,5,.70) 100%)}
+  .bg{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(46% 40% at 50% 20%, rgba(206,152,96,.10), transparent 70%),radial-gradient(40% 36% at 78% 80%, rgba(140,90,62,.08), transparent 72%),#090807}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);z-index:4;pointer-events:none}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,162,106,.8);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,162,106);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:5;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,162,106,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:5;text-align:right;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,162,106,.86)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:5;text-align:right;pointer-events:none;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,162,106,.94);font-weight:500}
+  main{position:relative;z-index:2;width:min(1180px,92vw);margin:0 auto;padding:clamp(170px,21vh,205px) 0 108px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:16px 18px}
+  .cell{display:flex;align-items:center;justify-content:center;min-height:104px;padding:12px 8px;border-radius:12px;background:rgba(255,246,230,.022);border:1px solid rgba(255,246,230,.055);position:relative}
+  .cell .idx{position:absolute;left:10px;top:8px;font-size:8px;letter-spacing:1.6px;font-family:ui-monospace,Menlo,monospace;color:rgba(242,240,232,.26)}
+  .btn{font:inherit;color:#f2efe6;cursor:pointer;border:0;background:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:transform .3s cubic-bezier(.16,1,.3,1),box-shadow .3s ease,background .3s ease,color .3s ease,border-color .3s ease;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden;line-height:1}
+  .btn:active{transform:scale(.96)}
+  /* 01 实心暖沙 */
+  .b01{padding:12px 18px;border-radius:8px;background:linear-gradient(180deg,#e2b27a,#c48e58);color:#1b130c;font-size:13px;font-weight:700;letter-spacing:1px;box-shadow:0 8px 20px rgba(196,142,88,.28), inset 0 1px 0 rgba(255,240,214,.65)}
+  .b01:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(196,142,88,.36), inset 0 1px 0 rgba(255,240,214,.75)}
+  /* 02 细描边 */
+  .b02{padding:12px 18px;border-radius:8px;border:1px solid rgba(226,178,122,.72);font-size:13px;letter-spacing:1.4px;color:#e9c79c}
+  .b02:hover{background:rgba(226,178,122,.14);color:#f8e6cc;border-color:#e2b27a}
+  /* 03 底线滑入 */
+  .b03{padding:10px 4px;font-size:13px;letter-spacing:1.2px;color:#e8e0d2;border-radius:0;overflow:visible}
+  .b03::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:1px;background:#d6a26c;transform:scaleX(.28);transform-origin:left;transition:transform .4s cubic-bezier(.16,1,.3,1)}
+  .b03:hover::after{transform:scaleX(1)}
+  .b03:hover{color:#fff}
+  /* 04 箭头后缀 */
+  .b04{padding:11px 16px;border-radius:8px;background:#1c1915;border:1px solid rgba(255,246,230,.10);font-size:13px;letter-spacing:1px}
+  .b04 i{font-style:normal;display:inline-block;transition:transform .35s cubic-bezier(.16,1,.3,1);color:#d6a26c}
+  .b04:hover{border-color:rgba(214,162,106,.48);background:#24201a}
+  .b04:hover i{transform:translateX(5px)}
+  /* 05 左图标 */
+  .b05{padding:11px 16px 11px 12px;border-radius:8px;background:rgba(214,162,106,.12);color:#f0d4b0;font-size:13px;letter-spacing:1px;border:1px solid rgba(214,162,106,.22)}
+  .b05 span{width:22px;height:22px;border-radius:50%;background:#d6a26c;color:#1b130c;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+  .b05:hover{background:rgba(214,162,106,.22);transform:translateY(-2px)}
+  /* 06 直角硬边 */
+  .b06{padding:12px 18px;border-radius:0;background:#e9e3d5;color:#15120e;font-size:13px;font-weight:700;letter-spacing:1.6px;box-shadow:4px 4px 0 #8c6a44}
+  .b06:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #b28452}
+  .b06:active{transform:translate(2px,2px);box-shadow:2px 2px 0 #8c6a44}
+  /* 07 切角 */
+  .b07{padding:12px 20px;font-size:13px;letter-spacing:1.4px;background:#241e17;border:1px solid rgba(214,162,106,.42);border-radius:0;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);color:#f0d6b6}
+  .b07:hover{background:#33271a;color:#fff}
+  /* 08 点阵底 */
+  .b08{padding:12px 18px;border-radius:8px;font-size:13px;letter-spacing:1px;color:#f2e6d4;background-image:radial-gradient(rgba(214,162,106,.34) 1px, transparent 1.2px);background-size:6px 6px;background-color:#1a1611;border:1px solid rgba(214,162,106,.28)}
+  .b08:hover{background-color:#241d14;box-shadow:inset 0 0 22px rgba(214,162,106,.18)}
+  /* 09 双线框 */
+  .b09{padding:9px 16px;font-size:13px;letter-spacing:1.2px;border-radius:6px;border:1px solid rgba(242,240,232,.55);box-shadow:inset 0 0 0 2px #0b0a09, inset 0 0 0 3px rgba(242,240,232,.26);color:#f2f0e8}
+  .b09:hover{border-color:#d6a26c;box-shadow:inset 0 0 0 2px #0b0a09, inset 0 0 0 3px rgba(214,162,106,.5)}
+  /* 10 虚线圈 */
+  .b10{padding:11px 16px;border-radius:999px;border:1px dashed rgba(242,240,232,.44);font-size:13px;letter-spacing:1px;color:#ded8cc;background:transparent}
+  .b10:hover{border-style:solid;border-color:#d6a26c;color:#f6ddbd;transform:rotate(-1.2deg)}
+  /* 11 渐变描边 */
+  .b11{padding:1.5px;border-radius:9px;background:linear-gradient(120deg,#e7bc86,#8f5b3a 45%,#e7bc86);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+  .b11 u{display:flex;align-items:center;justify-content:center;padding:10px 17px;border-radius:7.5px;background:#14110d;font-size:13px;letter-spacing:1.2px;text-decoration:none;color:#f4e7d2;transition:background .3s}
+  .b11:hover u{background:#201910;color:#fff}
+  /* 12 玻璃雾面 */
+  .b12{padding:12px 18px;border-radius:10px;font-size:13px;letter-spacing:1px;color:#f6f0e4;border:1px solid rgba(255,244,226,.34);background:linear-gradient(180deg,rgba(255,246,230,.16),rgba(255,246,230,.05));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,250,240,.45),0 8px 20px rgba(0,0,0,.28)}
+  .b12:hover{background:linear-gradient(180deg,rgba(255,246,230,.24),rgba(255,246,230,.09));transform:translateY(-2px)}
+  /* 13 金属拉丝 */
+  .b13{padding:12px 18px;border-radius:9px;font-size:13px;font-weight:700;letter-spacing:1.4px;color:#1c150e;background:repeating-linear-gradient(90deg,#d9c7ab 0 3px,#c9b596 3px 5px,#e4d4ba 5px 8px,#baa589 8px 10px);box-shadow:inset 0 1px 0 rgba(255,250,238,.65),inset 0 -2px 4px rgba(70,52,32,.35),0 8px 18px rgba(0,0,0,.35)}
+  .b13:hover{filter:brightness(1.08);transform:translateY(-2px)}
+  /* 14 下划伸展 */
+  .b14{padding:11px 16px;border-radius:6px;background:#181613;font-size:13px;letter-spacing:1px;border-bottom:2px solid rgba(214,162,106,.35)}
+  .b14:hover{background:#211d17;border-bottom-color:#e2b27a}
+  /* 15 方括号 */
+  .b15{padding:10px 15px;font-size:13px;letter-spacing:1.4px;color:#ecd2ae;border-radius:0;overflow:visible;position:relative}
+  .b15::before,.b15::after{content:"";position:absolute;top:0;bottom:0;width:9px;border:1px solid #c99560;transition:width .35s cubic-bezier(.16,1,.3,1)}
+  .b15::before{left:0;border-right:0}.b15::after{right:0;border-left:0}
+  .b15:hover::before,.b15:hover::after{width:50%}
+  /* 16 序号徽标 */
+  .b16{padding:9px 14px 9px 9px;border-radius:999px;background:#1c1915;border:1px solid rgba(255,246,230,.12);font-size:12px;letter-spacing:.8px}
+  .b16 span{width:22px;height:22px;border-radius:50%;background:#d6a26c;color:#1b130c;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace}
+  .b16:hover{background:#282218;border-color:rgba(214,162,106,.5)}
+  /* 17 标签角标 */
+  .b17{padding:11px 18px;border-radius:7px;background:#211a12;color:#f3ddc0;font-size:13px;letter-spacing:1px;position:relative;overflow:visible;border:1px solid rgba(214,162,106,.34)}
+  .b17:after{content:"新";position:absolute;right:-7px;top:-8px;background:#d6a26c;color:#1b130c;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;line-height:1.2}
+  .b17:hover{background:#2c2217;transform:translateY(-2px)}
+  /* 18 圆圈箭头 */
+  .b18{width:46px;height:46px;border-radius:50%;background:#1d1a16;border:1px solid rgba(255,246,230,.16);font-size:16px;color:#e6c497}
+  .b18:hover{background:#d6a26c;color:#1a120b;transform:rotate(45deg) scale(1.08);border-color:#d6a26c}
+  .b18:active{transform:rotate(45deg) scale(.94)}
+  /* 19 厚左条 */
+  .b19{padding:11px 16px 11px 18px;border-radius:4px;background:#191612;font-size:13px;letter-spacing:1px;border-left:4px solid #d6a26c;justify-content:flex-start}
+  .b19:hover{padding-left:24px;background:#231d15;color:#f6dfc1}
+  /* 20 柔光边缘 */
+  .b20{padding:12px 18px;border-radius:10px;background:rgba(214,162,106,.10);color:#f4dcc0;font-size:13px;letter-spacing:1px;border:1px solid rgba(214,162,106,.38);box-shadow:0 0 0 rgba(214,162,106,0)}
+  .b20:hover{box-shadow:0 0 26px rgba(214,162,106,.34), inset 0 0 12px rgba(214,162,106,.10);background:rgba(214,162,106,.16)}
+  /* 21 分栏开关 */
+  .b21{padding:0;border-radius:8px;overflow:hidden;border:1px solid rgba(255,246,230,.14);font-size:12px;letter-spacing:1px}
+  .b21 b{display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 12px;background:#1b1814;font-weight:500;transition:background .3s}
+  .b21 b:last-child{background:#d6a26c;color:#1b130c}
+  .b21:hover b:first-child{background:#282218}
+  .b21:hover b:last-child{background:#e7b67e}
+  /* 22 空心大写字 */
+  .b22{padding:8px 4px;border-radius:0;font-size:14px;font-weight:800;letter-spacing:3px;color:transparent;-webkit-text-stroke:1px #d6a26c;overflow:visible}
+  .b22:hover{color:#d6a26c;-webkit-text-stroke:1px #d6a26c;text-shadow:0 0 18px rgba(214,162,106,.34)}
+  /* 23 暖色药丸 */
+  .b23{padding:12px 20px;border-radius:999px;font-size:13px;font-weight:600;letter-spacing:1.2px;color:#fbf3e6;background:linear-gradient(135deg,#8d5434,#c1824f 52%,#8d5434);box-shadow:0 10px 24px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,238,210,.4)}
+  .b23:hover{transform:translateY(-2px);box-shadow:0 16px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,238,210,.55);filter:brightness(1.08)}
+  .b12::before,.b23::before{content:"";position:absolute;inset:0;background:radial-gradient(80px circle at var(--mx,50%) var(--my,30%),rgba(255,248,232,.26),transparent 62%);opacity:0;transition:opacity .3s;pointer-events:none}
+  .b12:hover::before,.b23:hover::before{opacity:1}
+  .toast{position:fixed;left:50%;bottom:72px;transform:translate(-50%,16px);z-index:6;padding:10px 18px;border-radius:999px;background:rgba(24,20,15,.94);border:1px solid rgba(214,162,106,.36);color:#f3e2ca;font-size:12px;letter-spacing:1px;opacity:0;pointer-events:none;transition:opacity .3s,transform .35s cubic-bezier(.16,1,.3,1);white-space:nowrap}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:18px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}.topfade{height:118px}main{padding:126px 0 78px}.grid{grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:10px}.cell{min-height:92px;padding:12px 4px}.btn{font-size:12px!important}.b01,.b02,.b03,.b04,.b05,.b06,.b07,.b08,.b09,.b10,.b11 u,.b12,.b13,.b14,.b15,.b16,.b17,.b19,.b20,.b23{padding-left:12px;padding-right:12px}.toast{bottom:54px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="topfade"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 06 · NO.49</div>
+  <h1>矩形按钮<em> · </em>廿三式</h1>
+  <div class="sub">Rectangle Buttons — Twenty-Three Small Finishes · DOM + CSS</div>
+</header>
+<div class="read">SET <b>23</b> · PICK <b id="pick">00</b></div>
+<div class="hint"><i></i>向下滚动看全 23 款 · 悬停与按下都有反馈</div>
+<div class="meta"><div><b>DOM · CSS</b> · 0 EXTERNAL ASSETS</div><div>RECTANGLE SET · 2026</div></div>
+<div class="veil"></div>
+<main>
+  <div class="grid" id="grid">
+    <div class="cell"><span class="idx">01</span><button class="btn b01">开始创作</button></div>
+    <div class="cell"><span class="idx">02</span><button class="btn b02">查看详情</button></div>
+    <div class="cell"><span class="idx">03</span><button class="btn b03">阅读全文</button></div>
+    <div class="cell"><span class="idx">04</span><button class="btn b04">继续前进 <i>→</i></button></div>
+    <div class="cell"><span class="idx">05</span><button class="btn b05"><span>+</span>加入清单</button></div>
+    <div class="cell"><span class="idx">06</span><button class="btn b06">立即开始</button></div>
+    <div class="cell"><span class="idx">07</span><button class="btn b07">切角按钮</button></div>
+    <div class="cell"><span class="idx">08</span><button class="btn b08">点阵底纹</button></div>
+    <div class="cell"><span class="idx">09</span><button class="btn b09">双线框</button></div>
+    <div class="cell"><span class="idx">10</span><button class="btn b10">虚线圈</button></div>
+    <div class="cell"><span class="idx">11</span><button class="btn b11"><u>渐变描边</u></button></div>
+    <div class="cell"><span class="idx">12</span><button class="btn b12">雾面玻璃</button></div>
+    <div class="cell"><span class="idx">13</span><button class="btn b13">拉丝金属</button></div>
+    <div class="cell"><span class="idx">14</span><button class="btn b14">下划伸展</button></div>
+    <div class="cell"><span class="idx">15</span><button class="btn b15">方括号</button></div>
+    <div class="cell"><span class="idx">16</span><button class="btn b16"><span>16</span>序号徽标</button></div>
+    <div class="cell"><span class="idx">17</span><button class="btn b17">带角标</button></div>
+    <div class="cell"><span class="idx">18</span><button class="btn b18" aria-label="前往">↗</button></div>
+    <div class="cell"><span class="idx">19</span><button class="btn b19">厚左条</button></div>
+    <div class="cell"><span class="idx">20</span><button class="btn b20">柔光边缘</button></div>
+    <div class="cell"><span class="idx">21</span><button class="btn b21"><b>月付</b><b>年付</b></button></div>
+    <div class="cell"><span class="idx">22</span><button class="btn b22">静 静 看</button></div>
+    <div class="cell"><span class="idx">23</span><button class="btn b23">暖色药丸</button></div>
+  </div>
+</main>
+<div class="toast" id="toast">已选中 · 款式 01</div>
+<script>
+(() => {
+  const toast = document.getElementById('toast'), pick = document.getElementById('pick');
+  let timer = 0, count = 0;
+  document.querySelectorAll('.btn').forEach((b, i) => {
+    b.addEventListener('pointermove', e => {
+      const r = b.getBoundingClientRect();
+      b.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      b.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+    b.addEventListener('click', () => {
+      count++;
+      const n = String(i + 1).padStart(2, '0');
+      pick.textContent = n;
+      toast.textContent = '已选中 · 款式 ' + n + ' · 第 ' + count + ' 次';
+      toast.classList.add('on'); clearTimeout(timer);
+      timer = setTimeout(() => toast.classList.remove('on'), 1400);
+    });
+  });
+})();
+</script>
+</body>
+</html>

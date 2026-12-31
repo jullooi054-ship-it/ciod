@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>粒子网<em> · </em>数据脉 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#07090b;color:#f2f0e8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.72) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 24%, transparent 74%, rgba(5,5,5,.76) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,170,114,.80);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,170,114);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,170,114,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,170,114,.86)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,170,114,.94);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:22px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}}
+  
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 07 · NO.91</div>
+  <h1>粒子网<em> · </em>数据脉</h1>
+  <div class="sub">Particle Network — Quiet Nodes, Pulses Along the Edges · Canvas 2D</div>
+</header>
+<div class="read">NODES <b>064</b> · LINKS <b id="rl">112</b></div>
+<div class="hint"><i></i>靠近节点看连线亮起 · 点击把一枚脉冲送进网络</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>DATA PULSE NETWORK · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  function rr(c, x, y, w, h, r) { r = Math.min(r, w/2, h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+  let W = 1, H = 1, DPR = 1, t = 0, last = performance.now();
+  const P = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, on: false, init: false };
+  let pulses = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.init) { P.x = P.px = W * .5; P.y = P.py = H * .5; P.init = true; }
+    if (typeof onResize === 'function') onResize();
+  }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  addEventListener('pointerdown', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; pulses.push({x:e.clientX,y:e.clientY,t0:t}); if (typeof onDown === 'function') onDown(e.clientX, e.clientY); });
+  addEventListener('pointerleave', () => { P.on = false; });
+  
+  const ACC = '214,170,114', INK = '240,241,236';
+  const SPR = [];
+  function mk(rgb){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba('+rgb+',1)');g.addColorStop(.3,'rgba('+rgb+',.6)');g.addColorStop(.7,'rgba('+rgb+',.14)');g.addColorStop(1,'rgba('+rgb+',0)');x.fillStyle=g;x.fillRect(0,0,64,64);return c;}
+  SPR.push(mk('255,232,196'), mk('214,170,114'));
+  let nodes = [], flows = [], links = 0, wave = null, N = 64;
+  function onResize() {
+    if (!nodes.length) for (let i = 0; i < N; i++) nodes.push({ x: Math.random(), y: Math.random(), vx: (Math.random() - .5) * .02, vy: (Math.random() - .5) * .02, r: 1.2 + Math.random() * 2.1, ph: Math.random() * TAU });
+  }
+  function onDown(x, y) {
+    wave = { x, y, t0: t };
+    for (let k = 0; k < 6; k++) {
+      const a = Math.random() * TAU, i = (Math.random() * N) | 0, j = (i + 1 + ((Math.random() * 15) | 0)) % N;
+      flows.push({ i, j, p: 0, sp: .8 + Math.random() * .9, c: 'acc' });
+    }
+  }
+  function addPulse() {
+    const i = (Math.random() * N) | 0;
+    // choose nearest neighbor toward random direction
+    let best = -1, bd = 1e9;
+    for (let k = 0; k < N; k++) if (k !== i) { const d = Math.hypot(nodes[i].x - nodes[k].x, (nodes[i].y - nodes[k].y) * .8); if (d < bd && d > .04) { bd = d; best = k; } }
+    if (best >= 0) flows.push({ i, j: best, p: 0, sp: .6 + Math.random() * .7, c: Math.random() < .35 ? 'acc' : 'ink' });
+  }
+  let acc = 0;
+  function draw(dt) {
+    const bg = ctx.createRadialGradient(W * .5, H * .5, 0, W * .5, H * .5, Math.max(W, H) * .75);
+    bg.addColorStop(0, '#0f1216'); bg.addColorStop(.55, '#090c0f'); bg.addColorStop(1, '#050607');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const pxn = P.x, pyn = P.y;
+    if (dt) {
+      for (const n of nodes) {
+        n.vx += (Math.sin(t * .3 + n.ph) * .0035 - n.vx) * dt * .9;
+        n.vy += (Math.cos(t * .24 + n.ph * 1.3) * .0035 - n.vy) * dt * .9;
+        n.x += n.vx * dt; n.y += n.vy * dt;
+        if (n.x < .06 || n.x > .94) { n.vx *= -1; n.x = Math.max(.06, Math.min(.94, n.x)); }
+        if (n.y < .12 || n.y > .88) { n.vy *= -1; n.y = Math.max(.12, Math.min(.88, n.y)); }
+        if (wave) {
+          const dx = n.x * W - wave.x, dy = n.y * H - wave.y, d = Math.hypot(dx, dy), rr0 = (t - wave.t0) * Math.min(W, H) * .52;
+          if (Math.abs(d - rr0) < 46) { const f = 1 - Math.abs(d - rr0) / 46; n.x += dx / (d + 1) * f * .16 * (dt ? 1 : 0); n.y += dy / (d + 1) * f * .16 * (dt ? 1 : 0); }
+        }
+      }
+      acc += dt; if (acc > .34) { acc = 0; addPulse(); }
+    }
+    // links
+    const maxD = Math.min(W, H) * .235;
+    links = 0; const segs = [];
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const ax = nodes[i].x * W, ay = nodes[i].y * H, bx = nodes[j].x * W, by = nodes[j].y * H;
+      const d = Math.hypot(ax - bx, ay - by);
+      if (d < maxD) {
+        links++;
+        const nearP = (P.on && (Math.hypot(ax - pxn, ay - pyn) < 120 || Math.hypot(bx - pxn, by - pyn) < 120)) ? 1 : 0;
+        const al = (1 - d / maxD) * .20 + nearP * .22;
+        ctx.strokeStyle = nearP ? 'rgba(' + ACC + ',' + al.toFixed(3) + ')' : 'rgba(' + INK + ',' + al.toFixed(3) + ')';
+        ctx.lineWidth = nearP ? 1.1 : .8;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+        segs.push([ax, ay, bx, by]);
+      }
+    }
+    // pointer links
+    if (P.on) {
+      let cnt = 0;
+      for (let i = 0; i < N; i++) {
+        const ax = nodes[i].x * W, ay = nodes[i].y * H, d = Math.hypot(ax - pxn, ay - pyn);
+        if (d < 190 && cnt < 6) { cnt++; ctx.strokeStyle = 'rgba(' + ACC + ',' + ((1 - d / 190) * .42).toFixed(3) + ')'; ctx.lineWidth = .9; ctx.beginPath(); ctx.moveTo(pxn, pyn); ctx.lineTo(ax, ay); ctx.stroke(); }
+      }
+      ctx.fillStyle = 'rgba(' + ACC + ',.85)'; ctx.beginPath(); ctx.arc(pxn, pyn, 2.2, 0, TAU); ctx.fill();
+    }
+    // flows
+    for (let k = flows.length - 1; k >= 0; k--) {
+      const p = flows[k]; if (dt) p.p += dt * p.sp;
+      if (p.p >= 1) { flows.splice(k, 1); continue; }
+      const a = nodes[p.i], b = nodes[p.j]; if (!a || !b) { flows.splice(k, 1); continue; }
+      const x = (a.x + (b.x - a.x) * p.p) * W, y = (a.y + (b.y - a.y) * p.p) * H;
+      const rgb = p.c === 'acc' ? ACC : '240,232,214';
+      const sz = 16 + Math.sin(p.p * Math.PI) * 10;
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .85; ctx.drawImage(SPR[0], x - sz / 2, y - sz / 2, sz, sz); ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(' + rgb + ',.95)'; ctx.beginPath(); ctx.arc(x, y, 2, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+    }
+    // nodes
+    ctx.globalCompositeOperation = 'lighter';
+    for (const n of nodes) {
+      const x = n.x * W, y = n.y * H;
+      const near = P.on ? Math.max(0, 1 - Math.hypot(x - P.x, y - P.y) / 160) : 0;
+      const pulse = .72 + .28 * Math.sin(t * 1.1 + n.ph) + near * .35;
+      const sz = (18 + n.r * 7) * pulse;
+      ctx.globalAlpha = .30 + near * .32; ctx.drawImage(SPR[0], x - sz / 2, y - sz / 2, sz, sz);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = near > .25 ? 'rgba(' + ACC + ',' + (.65 + near * .3).toFixed(3) + ')' : 'rgba(' + INK + ',' + (.42 + n.r * .12).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(x, y, n.r * (.82 + near * .35), 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // wave ring
+    if (wave) {
+      const a = (t - wave.t0); const rad = a * Math.min(W, H) * .52;
+      if (a < 1.2) { ctx.strokeStyle = 'rgba(' + ACC + ',' + ((1 - a / 1.2) * .28).toFixed(3) + ')'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(wave.x, wave.y, rad, 0, TAU); ctx.stroke(); } else wave = null;
+    }
+    ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(' + INK + ',.24)'; ctx.font = '500 9px ui-monospace,Menlo,monospace'; ctx.letterSpacing = '3px';
+    ctx.fillText('NETWORK / LOCAL LINKS', W * .5, H - (W < 640 ? 94 : 90)); ctx.restore();
+    if (dt) { const rl = document.getElementById('rl'); if (rl) rl.textContent = String(links); }
+  }
+  onResize();
+
+  resize();
+  function frame(now) {
+    let dt = Math.min((now - last) / 1000, .05); last = now;
+    if (reduce) { if (!window.__drawn) { t = 1.2; draw(); window.__drawn = true; } else if (P.on || pulses.length) draw(); requestAnimationFrame(frame); return; }
+    t += dt; P.vx = P.x - P.px; P.vy = P.y - P.py; P.px = P.x; P.py = P.y;
+    draw(dt, now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>等高 · 地形带 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#060b12;color:#eaf1ef;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 46%, transparent 52%, rgba(2,5,9,.74) 100%),
+               linear-gradient(180deg, rgba(2,5,9,.5) 0%, transparent 20%, transparent 78%, rgba(2,5,9,.68) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(155,227,207,.66);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#eef4ef}
+  h1 em{font-style:normal;color:#9be3cf;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,244,239,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,244,239,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(155,227,207,.8)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(238,244,239,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(155,227,207,.6);vertical-align:middle;margin-right:10px}
+  .readout{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(22px,4.4vh,46px);z-index:2;text-align:right;font-size:10px;
+    letter-spacing:.2em;color:rgba(238,244,239,.42);line-height:2;pointer-events:none}
+  .readout b{color:rgba(155,227,207,.85);font-weight:500}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta .long{display:none}.hint{bottom:74px}.readout{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 01 · NO.103</div>
+  <h1>等高<em> · </em>地形带</h1>
+  <div class="sub">Contour Atlas — Fragment Shader</div>
+</header>
+<div class="readout">LIFT <b id="rl">+0.22</b><br>BAND <b id="rb">10.0</b></div>
+<div class="hint"><i></i>移动指针抬起地形 · 点击让等高带荡开</div>
+<div class="meta"><div><b>WEBGL</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL HEIGHTFIELD SHADER · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const gl = cv.getContext('webgl', { antialias: true, alpha: false });
+  if (gl) gl.getExtension('OES_standard_derivatives');
+  if (!gl) return;
+  const VS = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+  const FS = `
+  #extension GL_OES_standard_derivatives : enable
+  precision highp float;
+  uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse; uniform float uPulse; uniform float uPulseT;
+  float hash(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(p.x * p.y); }
+  float vnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    float a = hash(i), b = hash(i + vec2(1,0)), c = hash(i + vec2(0,1)), d = hash(i + vec2(1,1));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  float fbm(vec2 p){
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++){ s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
+    return s;
+  }
+  // 以指针为“隆起”的地形：中心抬升 + 缓慢呼吸
+  float height(vec2 p, float t, vec2 m){
+    float h = fbm(p * 1.35 + vec2(t * 0.045, -t * 0.028));
+    h += 0.16 * fbm(p * 3.3 - vec2(t * 0.03, t * 0.05));
+    float d = length(p - m);
+    h += 0.30 * exp(-d * d * 9.0);                        // 指针抬起
+    h -= 0.05 * exp(-pow(length(p - vec2(0.15, 0.0)) * 1.1, 2.0) * 2.0); // 边缘小谷
+    if (uPulse > 0.001){
+      float r = length(p - vec2(0.0));
+      h += 0.11 * uPulse * sin(length(p - m) * 22.0 - uPulseT * 6.0) * exp(-length(p - m) * 2.6);
+    }
+    return h;
+  }
+  void main(){
+    vec2 uv02 = gl_FragCoord.xy / uRes;
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+    vec2 m = (uMouse - 0.5 * uRes) / uRes.y;
+    float t = uTime;
+    vec2 p = uv * 1.15 + vec2(0.0, -0.02);
+    float h = height(p, t, m);
+    // 等高带
+    float BANDS = 9.5;
+    float f = h * BANDS;
+    float fine = abs(fract(f + 0.5) - 0.5) / max(fwidth(f), 1e-5);
+    float major = abs(fract(f / 5.0 + 0.5) - 0.5) / max(fwidth(f / 5.0), 1e-5);
+    float lineFine = 1.0 - smoothstep(0.0, 1.15, fine);
+    float lineMajor = 1.0 - smoothstep(0.0, 1.9, major);
+    // 坡度光照（有限差分）
+    float e = 0.006;
+    float hx = height(p + vec2(e, 0.0), t, m) - h;
+    float hy = height(p + vec2(0.0, e), t, m) - h;
+    vec3 n = normalize(vec3(-hx * 26.0, -hy * 26.0, 1.0));
+    float light = clamp(dot(n, normalize(vec3(-0.45, 0.62, 0.64))), 0.0, 1.0);
+    // 连续色带：深墨蓝 → 暗青 → 雾青 → 月白（仅最高峰掺暖铜）
+    float k = clamp((h - 0.18) / 0.82, 0.0, 1.0);
+    vec3 c0 = vec3(0.030, 0.062, 0.105);
+    vec3 c1 = vec3(0.070, 0.185, 0.245);
+    vec3 c2 = vec3(0.210, 0.500, 0.540);
+    vec3 c3 = vec3(0.660, 0.860, 0.810);
+    vec3 col = mix(c0, c1, smoothstep(0.0, 0.38, k));
+    col = mix(col, c2, smoothstep(0.34, 0.72, k));
+    col = mix(col, c3, smoothstep(0.74, 1.0, k) * 0.78);
+    // 每两条带之间做轻微明暗交替，形成“等高带”层级
+    float tier = fract(f * 0.5);
+    col *= 0.86 + 0.22 * smoothstep(0.0, 0.09, tier) * (1.0 - 0.16 * smoothstep(0.5, 1.0, tier));
+    col *= 0.62 + 0.62 * light;
+    float warm = smoothstep(0.80, 0.96, k) * (0.35 + 0.65 * light);
+    col = mix(col, vec3(0.93, 0.74, 0.50), warm * 0.36);
+    // 等高线：细线冷白，每 5 条一条主线
+    vec3 lineCol = mix(vec3(0.74, 0.93, 0.88), vec3(0.98, 0.86, 0.66), smoothstep(0.78, 0.98, k));
+    col += lineCol * lineFine * 0.26;
+    col += lineCol * lineMajor * 0.36;
+    // 指针高亮小圈
+    float dm = length(uv - m);
+    col += vec3(0.6, 0.95, 0.87) * (1.0 - smoothstep(0.0, 0.012, abs(dm - 0.085))) * 0.75;
+    col += vec3(0.6, 0.95, 0.87) * (1.0 - smoothstep(0.0, 0.003, dm)) * 0.8;
+    // 涟漪波前
+    if (uPulse > 0.001){
+      float front = length(uv) - uPulseT * 0.85;
+      col += vec3(0.82, 0.96, 0.92) * exp(-front * front * 420.0) * uPulse * 0.5;
+    }
+    float vig = smoothstep(1.3, 0.32, length(uv));
+    col *= 0.70 + 0.30 * vig;
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+  function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {}; ['uRes', 'uTime', 'uMouse', 'uPulse', 'uPulseT'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  let W = 1, H = 1, DPR = 1;
+  const mouse = { x: innerWidth * .62, y: innerHeight * .46, tx: innerWidth * .62, ty: innerHeight * .46 };
+  let pulse = 0, pulseT = 0;
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 1.75);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    gl.viewport(0, 0, cv.width, cv.height);
+  }
+  addEventListener('resize', resize, { passive: true }); resize();
+  addEventListener('pointermove', e => { mouse.tx = e.clientX; mouse.ty = e.clientY; }, { passive: true });
+  addEventListener('pointerdown', e => { mouse.tx = mouse.x = e.clientX; mouse.ty = mouse.y = e.clientY; pulse = 1; pulseT = 0; });
+  const rl = document.getElementById('rl');
+  let last = performance.now(), t = 0;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+    mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 5);
+    mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 5);
+    if (pulse > 0) { pulseT += dt; pulse = Math.max(0, 1 - pulseT / 2.2); }
+    gl.uniform2f(U.uRes, cv.width, cv.height);
+    gl.uniform1f(U.uTime, t);
+    gl.uniform2f(U.uMouse, mouse.x * DPR, (H - mouse.y) * DPR);
+    gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uPulseT, pulseT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (rl && (now | 0) % 2 === 0) rl.textContent = '+' + (0.30 + 0.04 * Math.sin(t * 1.6)).toFixed(2);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>水印 · 涟漪折射 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#060708;color:#e8e6dc;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 46%, rgba(3,4,5,.80) 100%),
+               linear-gradient(180deg, rgba(4,5,6,.68) 0%, transparent 22%, transparent 76%, rgba(4,5,6,.74) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(255,182,107,.74);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#eceae0}
+  h1 em{font-style:normal;color:#ffb66b;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(232,230,220,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(232,230,220,.44);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(255,182,107,.66);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(232,230,220,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(255,182,107,.82)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(232,230,220,.42);text-transform:uppercase}
+  .read b{color:rgba(255,182,107,.9);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.2em}.meta,.read{display:none}.hint{bottom:22px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 04 · NO.15</div>
+  <h1>水印<em> · </em>涟漪折射</h1>
+  <div class="sub">Element Water — Refracted Ripple Lines · Canvas 2D</div>
+</header>
+<div class="read">RIPPLES <b id="rn">0</b> · LINES <b id="ln">44</b></div>
+<div class="hint"><i></i>移动指针搅动水面 · 点击落一滴水，看波前漾开</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>WATER &amp; LIGHT · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 源件取样（014 Elements · Water）：底 #060708 / 墨 #e8e6dc / 暖橙 #ffb66b
+  const INK = '232,230,220', ACC = '255,182,107';
+  let W = 1, H = 1, DPR = 1, t0 = performance.now();
+  const P = { x: 0, y: 0, on: false }, drops = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.x) { P.x = W * .5; P.y = H * .5; }
+  }
+  function frame(now) {
+    const t = reduce ? 4 : (now - t0) / 1000;
+    // 底：暖黑水面
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0b0c0e'); bg.addColorStop(.45, '#08090a'); bg.addColorStop(1, '#040506');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 水面上的暖色环境晕（右上一点，像水面反光）
+    const amb = ctx.createRadialGradient(W * .72, H * .22, 0, W * .72, H * .22, Math.max(W, H) * .55);
+    amb.addColorStop(0, `rgba(${ACC},.075)`); amb.addColorStop(1, 'rgba(255,182,107,0)');
+    ctx.fillStyle = amb; ctx.fillRect(0, 0, W, H);
+
+    for (let i = drops.length - 1; i >= 0; i--) { drops[i].age += reduce ? .012 : 1 / 60; if (drops[i].age > 1.7) drops.splice(i, 1); }
+
+    const narrow = W < 640;
+    const lines = narrow ? 36 : 46, stepX = narrow ? 10 : 12;
+    const margin = narrow ? 18 : 40, top = H * .16, bot = H * .86;
+    const sources = [];
+    if (P.on) sources.push({ x: P.x, y: P.y, amp: 9, k: .045, w: 5.2, cont: true });
+    for (const d of drops) sources.push({ x: d.x, y: d.y, amp: 30 * Math.exp(-d.age * 1.35), k: .052, w: 6.2, drop: d });
+
+    for (let li = 0; li < lines; li++) {
+      const y0 = top + (bot - top) * li / (lines - 1);
+      let pts = [];
+      let maxD = 0;
+      for (let x = margin - stepX; x <= W - margin + stepX; x += stepX) {
+        let dy = Math.sin(x * .0085 + y0 * .013 + t * .9) * 2.2 + Math.sin(x * .019 - y0 * .006 - t * 1.3) * 1.3; // 水下缓流
+        for (const s of sources) {
+          const sy = s.drop ? s.y + (y0 - s.y) * .18 : s.y; // 落点稍带纵向椭圆
+          const dx = x - s.x, dyy = y0 - sy, d = Math.hypot(dx, dyy);
+          let a;
+          if (s.drop) {
+            const front = s.drop.age * 360;
+            const band = Math.exp(-Math.pow((d - front) / (90 + s.drop.age * 120), 2));
+            a = s.amp * band * Math.pow(1 - s.drop.age / 1.7, 1.2);
+            const core = Math.exp(-d / 120) * s.amp * .55 * Math.exp(-s.drop.age * 2.2); // 落点中心小凹
+            dy += -a * Math.cos((d - front) * s.k) - core;
+          } else {
+            a = s.amp * Math.exp(-(d * d) / (2 * 180 * 180)) / (1 + d * .004);
+            dy += a * Math.sin(d * s.k - t * s.w);
+          }
+        }
+        pts.push([x, y0 + dy]);
+        if (Math.abs(dy) > maxD) maxD = Math.abs(dy);
+      }
+      // 主线
+      const bright = Math.min(1, maxD / 22);
+      ctx.beginPath();
+      for (let k = 0; k < pts.length; k++) k ? ctx.lineTo(pts[k][0], pts[k][1]) : ctx.moveTo(pts[k][0], pts[k][1]);
+      ctx.strokeStyle = `rgba(${INK},${(.075 + bright * .20).toFixed(3)})`;
+      ctx.lineWidth = 1; ctx.stroke();
+      // 波峰高光点（暖橙小点，只落在位移最大的若干点）
+      if (maxD > 7) {
+        for (let k = 1; k < pts.length - 1; k++) {
+          const sl = pts[k + 1][1] - pts[k - 1][1];
+          if (Math.abs(sl) > (narrow ? 2.6 : 3.0)) {
+            const a = Math.min(.75, .16 + Math.abs(sl) * .09) * Math.min(1, maxD / 16);
+            ctx.fillStyle = `rgba(${ACC},${a.toFixed(3)})`;
+            ctx.fillRect(pts[k][0] - 1, pts[k][1] - 2.4, 2 + Math.min(2, Math.abs(sl) * .18), 1.6);
+          }
+        }
+      }
+    }
+    // 落点微光（克制：34px 以内）
+    for (const d of drops) {
+      const a = Math.max(0, 1 - d.age / .5);
+      if (a <= 0) continue;
+      const g = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, 34);
+      g.addColorStop(0, `rgba(${ACC},${(a * .34).toFixed(3)})`); g.addColorStop(1, 'rgba(255,182,107,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.x, d.y, 34, 0, TAU2); ctx.fill();
+    }
+    document.getElementById('rn').textContent = String(drops.length + (P.on ? 1 : 0)).padStart(2, '0');
+    document.getElementById('ln').textContent = String(lines);
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  const TAU2 = Math.PI * 2;
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    drops.push({ x: e.clientX, y: e.clientY, age: 0 });
+    if (drops.length > 3) drops.shift();
+    if (reduce) frame(performance.now());
+  });
+  addEventListener('resize', resize);
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

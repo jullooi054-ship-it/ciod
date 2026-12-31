@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>字帛 · 织物物理 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0b0c0d;color:#e4e3df;
+    font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:linear-gradient(180deg, rgba(8,9,10,.72) 0%, transparent 22%, transparent 82%, rgba(8,9,10,.7) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(18px,3.6vh,40px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.30em;color:rgba(214,212,205,.48);text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  h1{margin-top:10px;font-size:clamp(28px,4vw,52px);font-weight:300;letter-spacing:.04em;line-height:1;color:#efeae0}
+  h1 em{font-style:normal;color:#b9a482;font-weight:200}
+  .sub{margin-top:10px;font-size:11px;letter-spacing:.22em;color:rgba(228,227,223,.42);text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .hint{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.18em;
+    color:rgba(228,227,223,.36);pointer-events:none;text-align:right;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(185,164,130,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:9px;letter-spacing:.14em}.hint{bottom:22px;left:22px;text-align:left;right:auto}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 02 · NO.26</div>
+  <h1>字帛<em> · </em>织物物理</h1>
+  <div class="sub">Cloth of Letters — Verlet Grid of Glyphs · Canvas 2D</div>
+</header>
+<div class="hint"><i></i>拖拽布料 · 悬停吹起字面</div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SANS = 'Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif';
+  const GROUND = '#0b0c0d';
+  const INK = '230,231,235';          // 中性墨色（照复刻站字布件的 226,228,233，不用彩色字）
+  const PHRASE = 'thefabricremembersthelineitwasgivenandkeepsonsayingitwhilewindpullsatthecorners'.replace(/ /g, '');
+  let W = 1, H = 1, DPR = 1, U = 800;
+  let cols = 19, rows = 21;
+  let pts = [], rest = 10, fs = 8, topY = 0, leftX = 0;
+  const ptr = { x: 0, y: 0, inside: false };
+  let held = null, heldX = 0, heldY = 0;
+  let time = 0, last = performance.now();
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const P = (i, j) => pts[j * cols + i];
+
+  function setup() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const mobile = W < 700;
+    cols = mobile ? 15 : 19;
+    rows = mobile ? 19 : 21;
+    U = Math.min(W, H);
+    rest = mobile ? W * 0.80 / (cols - 1) : U * 0.58 / (cols - 1);
+    fs = rest * 0.86;
+    topY = mobile ? Math.max(160, H * 0.20) : H * 0.185;
+    leftX = W / 2 - rest * (cols - 1) / 2;
+    pts = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = leftX + i * rest, y = topY + j * rest;
+      // 顶行每 5 列 + 最后一列是挂点；其余整张布自由下垂
+      const pin = (j === 0 && (i % 5 === 0 || i === cols - 1)) ? { x, y } : null;
+      pts.push({ x, y, px: x, py: y, pin, gx: i, gy: j });
+    }
+    held = null; ptr.inside = false;
+    ptr.x = W * 0.5; ptr.y = H * 0.58;
+  }
+  addEventListener('resize', () => { clearTimeout(setup._t); setup._t = setTimeout(setup, 160); }, { passive: true });
+
+  addEventListener('pointermove', e => {
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.inside = true;
+    if (held) { heldX = ptr.x; heldY = ptr.y; }
+  }, { passive: true });
+  addEventListener('pointerleave', () => { ptr.inside = false; });
+  addEventListener('pointerdown', e => {
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.inside = true;
+    const pickR = U * 0.24;
+    let best = null, bd = pickR * pickR;
+    for (const q of pts) {
+      if (q.pin) continue;
+      const d = (q.x - ptr.x) ** 2 + (q.y - ptr.y) ** 2;
+      if (d < bd) { bd = d; best = q; }
+    }
+    if (best) {
+      held = best; heldX = ptr.x; heldY = ptr.y;
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+  });
+  const drop = () => { held = null; };
+  addEventListener('pointerup', drop);
+  addEventListener('pointercancel', drop);
+
+  // 固定 1/120s 子步长的 Verlet：时间步不稳会让约束欠松弛，布料会“塌成一团”而不是下垂
+  const HSTEP = 1 / 120;
+  let acc = 0;
+  function step(dtMs) {
+    acc += Math.min(50, dtMs) / 1000;
+    let guard = 0;
+    while (acc >= HSTEP && guard++ < 2) { acc -= HSTEP; substep(HSTEP); }
+  }
+  function substep(h) {
+    const hh = h * h;
+    const g = W * 1.6;                     // 重力（px/s²），与屏幕宽度同量级
+    const damp = 0.992;
+    time += h;
+    const rr = U * 0.13;
+    for (const p of pts) {
+      if (p === held) {
+        p.px = p.x; p.py = p.y;
+        p.x += (heldX - p.x) * 0.45;       // 手领着布走，布跟着手
+        p.y += (heldY - p.y) * 0.45;
+        continue;
+      }
+      if (p.pin) { p.x = p.pin.x; p.y = p.pin.y; p.px = p.x; p.py = p.y; continue; }
+      const vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp;
+      p.px = p.x; p.py = p.y;
+      const breeze = (Math.sin(time * 1.9 + p.y * 0.035) * 0.55 + Math.sin(time * 0.7) * 0.45) * U * 0.55;
+      p.x += vx + breeze * hh;
+      p.y += vy + g * hh;
+      if (ptr.inside && !held) {           // 掠过的手只轻轻拨一下
+        const dx = p.x - ptr.x, dy = p.y - ptr.y, d = Math.hypot(dx, dy);
+        if (d < rr && d > 0.001) {
+          const push = (1 - d / rr) * (1 - d / rr) * U * 0.008;
+          p.x += dx / d * push; p.y += dy / d * push;
+        }
+      }
+    }
+    const iters = held ? 12 : 6;           // 手抓着时需要约束多传几遍
+    for (let it = 0; it < iters; it++) {
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        if (i < cols - 1) solve(P(i, j), P(i + 1, j), rest);
+        if (j < rows - 1) solve(P(i, j), P(i, j + 1), rest);
+      }
+      for (const q of pts) {
+        if (q === held) { q.x = heldX; q.y = heldY; continue; }
+        if (q.pin) { q.x = q.pin.x; q.y = q.pin.y; }
+      }
+    }
+    // 最后一道硬限：布可以拉一点，但拒绝被扯成面条（也防对折成团）
+    const lim = rest * 1.14;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      if (i < cols - 1) hardClamp(P(i, j), P(i + 1, j), lim);
+      if (j < rows - 1) hardClamp(P(i, j), P(i, j + 1), lim);
+    }
+  }
+  function solve(a, b, len) {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-4;
+    const diff = (d - len) / d * 0.5, ox = dx * diff, oy = dy * diff;
+    a.x += ox; a.y += oy; b.x -= ox; b.y -= oy;
+  }
+  function hardClamp(a, b, lim) {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d <= lim || d < 1e-4) return;
+    const f = (d - lim) / d * 0.5, ox = dx * f, oy = dy * f;
+    if (a !== held && !a.pin) { a.x += ox; a.y += oy; }
+    if (b !== held && !b.pin) { b.x -= ox; b.y -= oy; }
+  }
+  // 角度 64 档量化：字形不跟着微小抖动打哆嗦
+  const Q = Math.PI * 2 / 64;
+  const qang = a => Math.round(a / Q) * Q;
+
+  function draw() {
+    ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${fs.toFixed(2)}px ${SANS}`;
+    let idx = 0;
+    for (let j = 0; j < rows - 1; j++) {
+      for (let i = 0; i < cols - 1; i++) {
+        const a = P(i, j), b = P(i + 1, j), c = P(i, j + 1), d = P(i + 1, j + 1);
+        const mx = (a.x + b.x + c.x + d.x) * 0.25, my = (a.y + b.y + c.y + d.y) * 0.25;
+        const ex = (b.x - a.x + d.x - c.x) * 0.5, ey = (b.y - a.y + d.y - c.y) * 0.5;
+        const fx = (c.x - a.x + d.x - b.x) * 0.5, fy = (c.y - a.y + d.y - b.y) * 0.5;
+        const sx = Math.hypot(ex, ey) / rest, sy = Math.hypot(fx, fy) / rest;
+        const area = Math.abs(ex * fy - ey * fx) / (rest * rest);   // 用格面积代替“朝向”
+        const ang = Math.atan2(ey, ex);
+        const al = 0.20 + 0.75 * Math.min(1, area);
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(qang(ang));
+        ctx.scale(clamp(sx, 0.15, 1.7), clamp(sy, 0.15, 1.7));
+        ctx.fillStyle = `rgba(${INK},${(al * 0.90).toFixed(3)})`;
+        ctx.fillText(PHRASE.charAt(idx++ % PHRASE.length), 0, 0);
+        ctx.restore();
+      }
+    }
+    // 挂点：小铜钉（上缘每 5 列 + 最右列）
+    for (const p of pts) {
+      if (!p.pin) continue;
+      ctx.beginPath(); ctx.arc(p.pin.x, p.pin.y, 1.6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(210,196,168,.62)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(p.pin.x, p.pin.y, 3.2, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(210,196,168,.22)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    // 抓取处：极小的指示圈（只 ~1 格宽），不亮屏
+    if (held) {
+      ctx.beginPath(); ctx.arc(held.x, held.y, Math.max(8, rest * 0.9), 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(230,231,235,.26)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  function frame(now) {
+    const dt = Math.min(48, now - last); last = now;
+    step(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  setup();
+  // 预热：先把布自然垂好（带风），静止截图也不是一块平板
+  for (let i = 0; i < 260; i++) substep(HSTEP);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

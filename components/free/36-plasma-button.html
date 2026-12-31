@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>等离子<em> · </em>星云钮 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#07070b;color:#f2f0e8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.72) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 24%, transparent 74%, rgba(5,5,5,.76) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(164,142,232,.80);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(164,142,232);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(164,142,232,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(164,142,232,.86)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(164,142,232,.94);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:22px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}}
+  
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 07 · NO.36</div>
+  <h1>等离子<em> · </em>星云钮</h1>
+  <div class="sub">Plasma Button — A Slow Nebula Inside Smoked Glass · Canvas 2D</div>
+</header>
+<div class="read">STATE <b id="st">IDLE</b> · FLUX <b id="fx">0.18</b></div>
+<div class="hint"><i></i>移动指针拨动星云 · 点击点火，让等离子在玻璃里翻涌</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>PLASMA &amp; NEBULA · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  function rr(c, x, y, w, h, r) { r = Math.min(r, w/2, h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+  let W = 1, H = 1, DPR = 1, t = 0, last = performance.now();
+  const P = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, on: false, init: false };
+  let pulses = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.init) { P.x = P.px = W * .5; P.y = P.py = H * .5; P.init = true; }
+    if (typeof onResize === 'function') onResize();
+  }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  addEventListener('pointerdown', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; pulses.push({x:e.clientX,y:e.clientY,t0:t}); if (typeof onDown === 'function') onDown(e.clientX, e.clientY); });
+  addEventListener('pointerleave', () => { P.on = false; });
+  
+  const INK = '242,240,248', ACC = '164,142,232', SPR = [];
+  function mkSprite(rgb){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba('+rgb+',1)');g.addColorStop(.34,'rgba('+rgb+',.55)');g.addColorStop(.7,'rgba('+rgb+',.14)');g.addColorStop(1,'rgba('+rgb+',0)');x.fillStyle=g;x.fillRect(0,0,64,64);return c;}
+  SPR.push(mkSprite('210,196,255'), mkSprite('150,126,236'), mkSprite('222,152,190'), mkSprite('255,226,196'));
+  const S = { hov: 0, press: 0, pressV: 0, burst: 0, burstT: 0 };
+  let G = {}, blobs = [], parts = [];
+  for (let i = 0; i < 16; i++) blobs.push({ a: i / 16 * TAU, r: .22 + Math.random() * .34, sp: .4 + Math.random() * .8, ph: Math.random() * TAU, sz: .22 + Math.random() * .28, k: i % 4 });
+  for (let i = 0; i < 42; i++) parts.push({ a: Math.random() * TAU, r: Math.random(), sp: .2 + Math.random() * .5, ph: Math.random() * TAU, s: .5 + Math.random() * 1.6 });
+  function geo() { const mob = W < 640; const w = Math.min(W * (mob ? .82 : .52), 430), h = mob ? 88 : 102; return { x: W * .5 - w / 2, y: H * .54 - h / 2, w, h }; }
+  function onResize() { G = geo(); }
+  function onDown() { if (S.burstT <= 0) { S.burstT = 1; S.burst = 1; S.pressV = 12; } }
+  function draw(dt) {
+    G = geo(); const cx = G.x + G.w / 2, cy = G.y + G.h / 2;
+    const inside = P.on && P.x > G.x && P.x < G.x + G.w && P.y > G.y && P.y < G.y + G.h;
+    if (dt) {
+      S.hov += ((inside ? 1 : 0) - S.hov) * Math.min(1, dt * 9);
+      S.pressV += (-S.press * 260 - S.pressV * 20) * dt; S.press += S.pressV * dt; S.press = Math.max(-.35, Math.min(.35, S.press));
+      if (S.burstT > 0) { S.burstT = Math.max(0, S.burstT - dt * .85); S.burst = S.burstT; }
+    }
+    const bg = ctx.createRadialGradient(W * .5, H * .5, 0, W * .5, H * .5, Math.max(W, H) * .75);
+    bg.addColorStop(0, '#12101b'); bg.addColorStop(.55, '#090810'); bg.addColorStop(1, '#050508');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const flux = S.hov * .45 + S.burst * .7;
+    const au = ctx.createRadialGradient(cx, cy, G.w * .1, cx, cy, G.w * .82);
+    au.addColorStop(0, 'rgba(' + ACC + ',' + (.11 + flux * .16).toFixed(3) + ')'); au.addColorStop(.55, 'rgba(222,152,190,' + (.02 + flux * .04).toFixed(3) + ')'); au.addColorStop(1, 'rgba(' + ACC + ',0)');
+    ctx.fillStyle = au; ctx.fillRect(cx - G.w, cy - G.w, G.w * 2, G.w * 2);
+    const sc = 1 + S.hov * .012 - S.press * .045 + S.burst * .02;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.72)'; ctx.shadowBlur = 44; ctx.shadowOffsetY = 22; rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.fillStyle = '#08070c'; ctx.fill(); ctx.restore();
+    let bd = ctx.createLinearGradient(0, G.y, 0, G.y + G.h);
+    bd.addColorStop(0, '#37314a'); bd.addColorStop(.22, '#1d1930'); bd.addColorStop(.7, '#100d1c'); bd.addColorStop(1, '#07060d');
+    rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.fillStyle = bd; ctx.fill();
+    ctx.save(); rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.clip();
+    // inner nebula blobs
+    ctx.globalCompositeOperation = 'lighter';
+    const speed = 1 + S.hov * 1.2 + S.burst * 2.6;
+    for (const b of blobs) {
+      const a = b.ph + t * b.sp * .35 * speed + (P.x - G.x) / G.w * .4;
+      const bx = cx + Math.cos(a) * G.w * b.r * (.72 + .12 * Math.sin(t * .5 + b.ph));
+      const by = cy + Math.sin(a * 1.3 + b.ph) * G.h * .24;
+      const size = G.w * b.sz * (.85 + .25 * Math.sin(t * 1.1 + b.ph) + S.burst * .25);
+      ctx.globalAlpha = (.15 + .14 * Math.sin(t * .7 + b.ph) + S.burst * .08) * (0.55 + S.hov * .35);
+      ctx.drawImage(SPR[b.k], bx - size / 2, by - size / 2, size, size);
+    }
+    // tiny particles swirl
+    for (const p of parts) {
+      const a = p.a + t * p.sp * .8 * speed; const rr0 = G.w * (.12 + p.r * .23) * (1 + .1 * Math.sin(t + p.ph));
+      const x = cx + Math.cos(a) * rr0, y = cy + Math.sin(a) * rr0 * .45;
+      ctx.globalAlpha = .35 + .3 * Math.sin(t * 2 + p.ph) + S.burst * .25;
+      ctx.fillStyle = 'rgba(228,216,255,.85)'; ctx.beginPath(); ctx.arc(x, y, p.s, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // glass bands & sheen
+    let top = ctx.createLinearGradient(0, G.y, 0, G.y + G.h * .52);
+    top.addColorStop(0, 'rgba(244,238,255,.17)'); top.addColorStop(.45, 'rgba(244,238,255,.035)'); top.addColorStop(1, 'rgba(244,238,255,0)');
+    ctx.fillStyle = top; ctx.fillRect(G.x, G.y, G.w, G.h * .52);
+    let bot = ctx.createLinearGradient(0, G.y + G.h * .58, 0, G.y + G.h);
+    bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(1, 'rgba(0,0,0,.48)'); ctx.fillStyle = bot; ctx.fillRect(G.x, G.y + G.h * .55, G.w, G.h * .45);
+    if (P.on) {
+      const sh = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, G.w * .48);
+      sh.addColorStop(0, 'rgba(242,232,255,' + (.07 + S.hov * .10).toFixed(3) + ')'); sh.addColorStop(1, 'rgba(242,232,255,0)');
+      ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = sh; ctx.fillRect(G.x, G.y, G.w, G.h); ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
+    // rim
+    rr(ctx, G.x + .5, G.y + .5, G.w - 1, G.h - 1, G.h / 2); ctx.strokeStyle = 'rgba(236,226,255,' + (.14 + S.hov * .24 + S.burst * .18).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.save(); rr(ctx, G.x, G.y, G.w, G.h, G.h / 2); ctx.clip();
+    let cg = ctx.createLinearGradient(0, G.y, 0, G.y + G.h * .42);
+    cg.addColorStop(0, 'rgba(252,246,255,' + (.22 + S.hov * .22).toFixed(3) + ')'); cg.addColorStop(.35, 'rgba(252,246,255,.05)'); cg.addColorStop(1, 'rgba(252,246,255,0)');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cx + (P.x - cx) * .08, G.y + G.h * .18, G.w * .38, G.h * .22, 0, 0, TAU); ctx.fill(); ctx.restore();
+    // label
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fs = W < 640 ? 13 : 15;
+    ctx.fillStyle = 'rgba(' + INK + ',.95)'; ctx.font = '600 ' + fs + 'px -apple-system,"Segoe UI",sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = (W < 640 ? '3px' : '5px');
+    ctx.fillText('PLASMA', cx + (W < 640 ? 2 : 3) + (P.x - cx) * .012, cy - 7);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+    ctx.font = '500 9px ui-monospace,Menlo,monospace'; ctx.fillStyle = 'rgba(214,196,255,' + (.48 + flux * .46).toFixed(3) + ')';
+    ctx.fillText(S.burstT > 0 ? 'PLASMA IGNITED' : inside ? 'FIELD UNSTABLE · CLICK' : 'SMOKED GLASS / QUIET CORE', cx + (P.x - cx) * .012, cy + 12);
+    ctx.restore();
+    // burst ring
+    if (S.burstT > 0) {
+      const a = 1 - S.burstT;
+      ctx.strokeStyle = 'rgba(200,182,255,' + (S.burstT * .42).toFixed(3) + ')'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.ellipse(cx, cy, G.w * (.30 + a * .26), G.h * (.44 + a * .24), 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+    if (dt) { const st = document.getElementById('st'), fx = document.getElementById('fx'); if (st) st.textContent = S.burstT > 0 ? 'IGNITED' : inside ? 'FIELD ON' : 'IDLE'; if (fx) fx.textContent = (0.18 + S.hov * .28 + S.burst * .5).toFixed(2); }
+  }
+
+  resize();
+  function frame(now) {
+    let dt = Math.min((now - last) / 1000, .05); last = now;
+    if (reduce) { if (!window.__drawn) { t = 1.2; draw(); window.__drawn = true; } else if (P.on || pulses.length) draw(); requestAnimationFrame(frame); return; }
+    t += dt; P.vx = P.x - P.px; P.vy = P.y - P.py; P.px = P.x; P.py = P.y;
+    draw(dt, now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

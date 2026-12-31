@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>线框体 · 三式 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#05070b;color:#e9f1f2;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 48%, transparent 54%, rgba(2,4,7,.76) 100%),
+               linear-gradient(180deg, rgba(2,4,7,.56) 0%, transparent 20%, transparent 78%, rgba(2,4,7,.68) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(170,205,220,.66);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#edf4f4}
+  h1 em{font-style:normal;color:#a8d4dc;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(233,241,242,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(233,241,242,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(168,212,220,.82)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(233,241,242,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(168,212,220,.6);vertical-align:middle;margin-right:10px}
+  .readout{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(22px,4.4vh,46px);z-index:2;text-align:right;font-family:"SF Mono","Menlo",monospace;
+    font-size:10px;letter-spacing:.18em;color:rgba(233,241,242,.44);line-height:2;pointer-events:none}
+  .readout b{color:#e9c48f;font-weight:500}
+  .readout span{color:rgba(168,212,220,.9)}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta .long{display:none}.hint{bottom:74px}.readout{top:auto;bottom:104px;right:auto;left:20px;text-align:left}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 01 · NO.101</div>
+  <h1>线框体<em> · </em>三式</h1>
+  <div class="sub">Wireframe Forms — Canvas 2D</div>
+</header>
+<div class="readout">FORM <b id="rf">01</b> / 03<br><span id="rn">正二十面体</span></div>
+<div class="hint"><i></i>移动指针转动视角 · 点击切换形体</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL WIREFRAME PROJECTION · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 1, H = 1, DPR = 1;
+  const ptr = { x: 0, y: 0, tx: 0, ty: 0 };
+  // ---------- 三种形体的自建几何 ----------
+  function icosa() {
+    const t = (1 + Math.sqrt(5)) / 2, v = [], e = [];
+    for (const a of [-1, 1]) for (const b of [-t, t]) {
+      v.push([0, a, b], [a, b, 0], [b, 0, a]);
+    }
+    // 去重
+    const uniq = [];
+    for (const p of v) if (!uniq.some(q => Math.hypot(q[0]-p[0], q[1]-p[1], q[2]-p[2]) < 1e-6)) uniq.push(p);
+    const s = 1 / Math.hypot(1, t);
+    const V = uniq.map(p => p.map(x => x * s));
+    for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
+      const d = Math.hypot(V[i][0]-V[j][0], V[i][1]-V[j][1], V[i][2]-V[j][2]);
+      if (Math.abs(d - 2 * s) < 0.02) e.push([i, j]);
+    }
+    return { v: V, e };
+  }
+  function torus(R = 0.72, r = 0.30, nu = 28, nv = 12) {
+    const v = [], e = [];
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const u = i / nu * Math.PI * 2, w = j / nv * Math.PI * 2;
+      v.push([(R + r * Math.cos(w)) * Math.cos(u), r * Math.sin(w), (R + r * Math.cos(w)) * Math.sin(u)]);
+    }
+    const id = (i, j) => ((i + nu) % nu) * nv + ((j + nv) % nv);
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      e.push([id(i, j), id(i + 1, j)]);
+      if (i % 2 === 0) e.push([id(i, j), id(i, j + 1)]);
+    }
+    return { v, e };
+  }
+  function globe(nu = 16, nv = 10) {
+    const v = [], e = [];
+    for (let i = 0; i <= nv; i++) for (let j = 0; j < nu; j++) {
+      const th = i / nv * Math.PI, ph = j / nu * Math.PI * 2;
+      v.push([Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]);
+    }
+    const id = (i, j) => i * nu + ((j + nu) % nu);
+    for (let i = 0; i <= nv; i++) for (let j = 0; j < nu; j++) {
+      if (i < nv) e.push([id(i, j), id(i + 1, j)]);
+      if (i > 0 && i < nv) e.push([id(i, j), id(i, j + 1)]);
+    }
+    return { v, e };
+  }
+  const FORMS = [
+    { name: '正二十面体', geo: icosa(), scale: 1.02 },
+    { name: '环面 · 双螺旋纹', geo: torus(), scale: 1.0 },
+    { name: '球面 · 经纬网', geo: globe(), scale: 1.06 }
+  ];
+  let fi = 0, morph = -99, rotX = 0.35, rotY = 0.6;
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ptr.x = ptr.tx = W / 2; ptr.y = ptr.ty = H / 2;
+  }
+  addEventListener('resize', resize, { passive: true });
+  addEventListener('pointermove', e => { ptr.tx = e.clientX; ptr.ty = e.clientY; }, { passive: true });
+  const rf = document.getElementById('rf'), rn = document.getElementById('rn');
+  function label() { rf.textContent = String(fi + 1).padStart(2, '0'); rn.textContent = FORMS[fi].name; }
+  addEventListener('pointerdown', e => { ptr.tx = e.clientX; ptr.ty = e.clientY; fi = (fi + 1) % FORMS.length; morph = performance.now(); label(); });
+  resize(); label();
+
+  const TAU = Math.PI * 2;
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const t = now / 1000;
+    ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 5);
+    ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 5);
+    const px = (ptr.x - W / 2) / W, py = (ptr.y - H / 2) / H;
+    if (!reduce) { rotY += dt * 0.22; rotX += dt * 0.08; }
+    const rx = rotX + py * 1.6, ry = rotY + px * 2.0;
+    const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
+
+    // 背景：深蓝黑 + 轻微径向雾
+    ctx.clearRect(0, 0, W, H);
+    const bg = ctx.createRadialGradient(W * .5, H * .5, 0, W * .5, H * .5, Math.max(W, H) * .68);
+    bg.addColorStop(0, '#0b1520'); bg.addColorStop(.5, '#070c14'); bg.addColorStop(1, '#05070b');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // 地面参考环（透视椭圆）
+    const cx0 = W * .5, cy0 = H * .52;
+    const R0 = Math.min(W, H) * (W < 600 ? .34 : .30);
+    ctx.strokeStyle = 'rgba(130,180,200,.14)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(cx0, cy0 + R0 * .98, R0 * 1.55, R0 * .34, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(130,180,200,.07)';
+    ctx.beginPath(); ctx.ellipse(cx0, cy0 + R0 * .98, R0 * 2.05, R0 * .46, 0, 0, TAU); ctx.stroke();
+
+    const F = FORMS[fi], G = F.geo;
+    const mAge = (now - morph) / 1000;
+    const pop = mAge < .6 ? Math.sin(mAge / .6 * Math.PI) : 0;
+    const sc = R0 * F.scale * (1 + pop * .06);
+    const fov = 3.2;
+    const P = new Array(G.v.length);
+    for (let i = 0; i < G.v.length; i++) {
+      let [x, y, z] = G.v[i];
+      // 绕 X 再绕 Y
+      const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
+      const x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy;
+      const zz = z2 + fov;
+      const k = fov / zz;
+      P[i] = { x: cx0 + x2 * k * sc, y: cy0 + y1 * k * sc, z: z2, k };
+    }
+    // 连线：按深度分配亮度与线宽，形成前后层次
+    for (let i = 0; i < G.e.length; i++) {
+      const a = P[G.e[i][0]], b = P[G.e[i][1]];
+      const zm = (a.z + b.z) * .5;
+      const depth = Math.max(0, Math.min(1, (zm + 1.0) / 2.0)); // 1 近 0 远
+      const al = 0.10 + depth * 0.62;
+      ctx.strokeStyle = `rgba(${140 + depth * 60 | 0},${196 + depth * 30 | 0},${212 + depth * 18 | 0},${al})`;
+      ctx.lineWidth = 0.55 + depth * 0.95;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    // 顶点：节点小亮点 + 近处光晕
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i], depth = Math.max(0, Math.min(1, (p.z + 1.0) / 2.0));
+      ctx.fillStyle = `rgba(222,240,244,${0.25 + depth * 0.65})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 0.9 + depth * 1.5, 0, TAU); ctx.fill();
+      if (depth > .72) {
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 9);
+        g.addColorStop(0, 'rgba(190,235,240,.45)'); g.addColorStop(1, 'rgba(190,235,240,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, TAU); ctx.fill();
+      }
+    }
+    // 最亮的一颗“游标点”：沿形体绕行，暖铜色作为唯一强调
+    const hi = Math.floor((t * 6) % P.length);
+    const hp = P[hi];
+    if (hp) {
+      const gg = ctx.createRadialGradient(hp.x, hp.y, 0, hp.x, hp.y, 26);
+      gg.addColorStop(0, 'rgba(255,214,160,.95)'); gg.addColorStop(.3, 'rgba(240,180,110,.5)'); gg.addColorStop(1, 'rgba(240,180,110,0)');
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(hp.x, hp.y, 26, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,240,216,.96)'; ctx.beginPath(); ctx.arc(hp.x, hp.y, 2.4, 0, TAU); ctx.fill();
+    }
+    // 轮廓外环仪表刻度
+    const ringR = R0 * 1.52;
+    ctx.strokeStyle = 'rgba(150,200,214,.14)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx0, cy0, ringR, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 60; i++) {
+      const a = i / 60 * TAU + (reduce ? 0 : t * .05);
+      const r1 = ringR, r2 = ringR + (i % 5 === 0 ? 8 : 4);
+      ctx.strokeStyle = i % 5 === 0 ? 'rgba(168,212,220,.42)' : 'rgba(168,212,220,.16)';
+      ctx.beginPath(); ctx.moveTo(cx0 + Math.cos(a) * r1, cy0 + Math.sin(a) * r1);
+      ctx.lineTo(cx0 + Math.cos(a) * r2, cy0 + Math.sin(a) * r2); ctx.stroke();
+    }
+    // 切换瞬间的扫描环
+    if (mAge < .75) {
+      const k = mAge / .75, rr = R0 * (0.4 + k * 1.5);
+      ctx.strokeStyle = `rgba(240,196,138,${(1 - k) * .5})`; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(cx0, cy0, rr, 0, TAU); ctx.stroke();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

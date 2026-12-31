@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>焰舌 · 上升余烬 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#060708;color:#e8e6dc;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 46%, rgba(3,4,5,.78) 100%),
+               linear-gradient(180deg, rgba(4,5,6,.66) 0%, transparent 26%, transparent 78%, rgba(4,5,6,.30) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(255,182,107,.74);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f0ede4}
+  h1 em{font-style:normal;color:#ffb66b;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(232,230,220,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(232,230,220,.5);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(255,182,107,.66);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(232,230,220,.42);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(255,182,107,.82)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(232,230,220,.44);text-transform:uppercase}
+  .read b{color:rgba(255,182,107,.9);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.2em}.meta,.read{display:none}.hint{bottom:22px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 04 · NO.17</div>
+  <h1>焰舌<em> · </em>上升余烬</h1>
+  <div class="sub">Element Fire — Rising Tongues &amp; Embers · Canvas 2D</div>
+</header>
+<div class="read">FLAME <b id="fn">0</b> · EMBERS <b id="en">0</b></div>
+<div class="hint"><i></i>移动指针拂动焰舌 · 点击溅出一把余烬</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>FIRE &amp; EMBER · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 源件取样（014 Elements · Fire）：底 #060708 / 墨 #e8e6dc / 暖橙 #ffb66b
+  const TAU = Math.PI * 2;
+  let W = 1, H = 1, DPR = 1, t0 = performance.now();
+  const P = { x: 0, y: 0, on: false }, flames = [], embers = [];
+  // 预渲染三张柔光焰粒贴图（奶白芯 / 亮橙 / 暗红），比逐粒建渐变快得多，边缘自然发虚
+  function makeSprite(rgb) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(.35, `rgba(${rgb},.55)`); g.addColorStop(.7, `rgba(${rgb},.14)`); g.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const SPR = [makeSprite('255,236,208'), makeSprite('255,182,107'), makeSprite('214,96,44')];
+  const MAXF = 420, MAXE = 320;
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.x) { P.x = W * .5; P.y = H * .5; }
+  }
+  function addFlame(x) {
+    if (flames.length >= MAXF) return;
+    flames.push({ x, y: H + 8, vx: (Math.random() - .5) * .6, vy: -(2.6 + Math.random() * 4.6), r: 4 + Math.random() * 6, life: 0, max: 1.2 + Math.random() * 1.6, seed: Math.random() * 100 });
+  }
+  function addEmber(x, y, vx, vy) {
+    if (embers.length >= MAXE) return;
+    embers.push({ x, y, vx, vy, r: .9 + Math.random() * 1.1, life: 0, max: .8 + Math.random() * 1.6, ph: Math.random() * TAU });
+  }
+  function frame(now) {
+    const t = reduce ? 2.5 : (now - t0) / 1000;
+    // 暖黑底
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#08090a'); bg.addColorStop(.6, '#060708'); bg.addColorStop(1, '#0a0705');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 底部焰床环境光
+    const bed = ctx.createRadialGradient(W * .5, H * 1.02, 0, W * .5, H * 1.02, Math.max(W * .62, H * .62));
+    bed.addColorStop(0, 'rgba(255,150,70,.17)'); bed.addColorStop(.5, 'rgba(200,90,35,.06)'); bed.addColorStop(1, 'rgba(120,50,20,0)');
+    ctx.fillStyle = bed; ctx.fillRect(0, 0, W, H);
+
+    // 指针风：把附近焰舌吹开
+    const wind = P.on ? (P.x / W - .5) * 2 : Math.sin(t * .35) * .5;
+
+    // 生成焰舌：底部一条线 + 几簇更高
+    if (!reduce) {
+      const n = Math.round(15 + Math.sin(t * 3.1) * 4);
+      for (let i = 0; i < n; i++) {
+        const x = W * (.10 + Math.random() * .80);
+        // 让中段（主焰）更密，两侧渐稀
+        if (Math.abs(x - W * .5) / (W * .5) > .72 && Math.random() < .55) continue;
+        addFlame(x);
+      }
+      // 余烬：从焰中偶尔溅出
+      if (Math.random() < .35 && flames.length) {
+        const f = flames[(Math.random() * flames.length) | 0];
+        addEmber(f.x + (Math.random() - .5) * 12, f.y + (Math.random() - .5) * 10, (Math.random() - .5) * .8, -(1.2 + Math.random() * 2.2));
+      }
+    }
+
+    // 焰舌：叠加柔光球，颜色随寿命 白奶 → 亮橙 → 暗红
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = flames.length - 1; i >= 0; i--) {
+      const f = flames[i]; f.life += reduce ? .016 : 1 / 60;
+      const k = f.life / f.max; if (k >= 1) { flames.splice(i, 1); continue; }
+      // 上升 + 摆动 + 指针风
+      const sway = Math.sin(f.life * 3.6 + f.seed) * 2.6 * k;
+      f.vx += (sway * .16 + wind * .14 * k - f.vx * .03);
+      f.vy *= .991;
+      f.x += f.vx; f.y += f.vy;
+      f.r *= .992;
+      const rr = f.r * (1 - k * .55);
+      const sp = SPR[k < .22 ? 0 : k < .55 ? 1 : 2];
+      const a = (k < .12 ? k / .12 : Math.pow(1 - k, 1.4)) * .46;
+      ctx.globalAlpha = a;
+      ctx.drawImage(sp, f.x - rr * 1.7, f.y - rr * 1.7, rr * 3.4, rr * 3.4);
+    }
+    // 焰心亮带（很窄的一层奶白芯，克制）
+    for (const f of flames) {
+      const k = f.life / f.max;
+      if (k > .34) continue;
+      ctx.globalAlpha = (1 - k / .34) * .30;
+      ctx.drawImage(SPR[0], f.x - f.r * .75, f.y - f.r * .75, f.r * 1.5, f.r * 1.5);
+    }
+    ctx.globalAlpha = 1;
+    // 余烬：小亮点（1.0–2.0px）
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const e = embers[i]; e.life += reduce ? .016 : 1 / 60;
+      const k = e.life / e.max; if (k >= 1) { embers.splice(i, 1); continue; }
+      e.vx += Math.sin(t * 1.7 + e.ph) * .035 + wind * .02;
+      e.vy -= .012;
+      e.x += e.vx; e.y += e.vy;
+      const a = Math.min(1, k / .08) * Math.pow(1 - k, 1.1) * .85;
+      const hot = k < .35;
+      ctx.fillStyle = hot ? `rgba(255,224,178,${a.toFixed(3)})` : `rgba(255,150,80,${a.toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1 - k * .35), 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    document.getElementById('fn').textContent = String(flames.length);
+    document.getElementById('en').textContent = String(embers.length);
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    // 点击：在指针处溅出一小把余烬（≤26 粒）+ 36px 暖斑，不爆屏
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * TAU, sp = .8 + Math.random() * 2.6;
+      addEmber(e.clientX, e.clientY, Math.cos(a) * sp, Math.sin(a) * sp - .8);
+    }
+    if (reduce) frame(performance.now());
+  });
+  addEventListener('resize', resize);
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>字云<em> · </em>双形态 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#08090a;color:#f2f0e8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.72) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 24%, transparent 74%, rgba(5,5,5,.76) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,162,108,.80);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,162,108);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,162,108,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,162,108,.86)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,162,108,.94);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:22px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}}
+  
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 07 · NO.25</div>
+  <h1>字云<em> · </em>双形态</h1>
+  <div class="sub">Morphing Glyph Cloud — One Cloud, Two Silhouettes · Canvas 2D</div>
+</header>
+<div class="read">FORM <b id="rd">FORM</b> · PARTICLES <b>0484</b></div>
+<div class="hint"><i></i>指针拨散字粒 · 点击在两种字云形态之间流动</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>MORPHING CLOUD · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  function rr(c, x, y, w, h, r) { r = Math.min(r, w/2, h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+  let W = 1, H = 1, DPR = 1, t = 0, last = performance.now();
+  const P = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, on: false, init: false };
+  let pulses = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.init) { P.x = P.px = W * .5; P.y = P.py = H * .5; P.init = true; }
+    if (typeof onResize === 'function') onResize();
+  }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  addEventListener('pointerdown', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; pulses.push({x:e.clientX,y:e.clientY,t0:t}); if (typeof onDown === 'function') onDown(e.clientX, e.clientY); });
+  addEventListener('pointerleave', () => { P.on = false; });
+  
+  const ACC = '214,162,108', INK = '242,242,236';
+  const WORDS = ['BLOOM', 'STILL'];
+  let pts = [], W1 = 1, W2 = 1, H1 = 1, morph = 0, target = 0, drag = false, glyphs = [];
+  const CH = 'BLOOMSTILLABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  function sample(word, n) {
+    const c = document.createElement('canvas'); c.width = 720; c.height = 300;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = '700 190px Georgia,"Times New Roman",serif';
+    x.fillText(word, 360, 155);
+    const d = x.getImageData(0, 0, 720, 300).data, out = [];
+    for (let yy = 0; yy < 300; yy += 5) for (let xx = 0; xx < 720; xx += 5) {
+      if (d[(yy * 720 + xx) * 4 + 3] > 120) out.push({ x: xx / 720 - .5, y: yy / 300 - .5 });
+    }
+    // shuffle & trim/pad
+    for (let i = out.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  }
+  function onResize() {
+    const scaleX = Math.min(W * .78, 680), scaleY = Math.min(H * .33, 270);
+    W1 = scaleX; W2 = scaleY;
+    if (!pts.length) {
+      const a = sample('BLOOM', 9), b = sample('STILL', 9);
+      const n = Math.min(a.length, b.length, 430);
+      pts = [];
+      for (let i = 0; i < n; i++) {
+        const ia = Math.floor(i * a.length / n), ib = Math.floor(i * b.length / n);
+        pts.push({ ax: a[ia].x, ay: a[ia].y, bx: b[ib].x, by: b[ib].y, x: 0, y: 0, vx: 0, vy: 0, ph: Math.random() * TAU, ch: CH[(i * 7) % CH.length], acc: i % 11 === 0, started: false });
+      }
+      // add loose dust ring
+      for (let i = 0; i < 54; i++) { const a = Math.random() * TAU, r = .56 + Math.random() * .26; const p = { ax: Math.cos(a) * r * 1.05, ay: Math.sin(a) * r * .5, bx: Math.cos(a + 1.1) * r * 1.02, by: Math.sin(a + 1.1) * r * .46, x: 0, y: 0, vx: 0, vy: 0, ph: Math.random() * TAU, ch: '·', acc: false, started: false }; pts.push(p); }
+    }
+  }
+  function onDown(x, y) { target = target ? 0 : 1; pulses.push({ x, y, t0: t }); }
+  function draw(dt) {
+    const ease = dt ? Math.min(1, dt * 1.7) : 1;
+    morph += (target - morph) * ease;
+    const cx = W * .5, cy = H * (W < 640 ? .55 : .54);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .7);
+    g.addColorStop(0, '#111214'); g.addColorStop(.55, '#090a0c'); g.addColorStop(1, '#060708');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const sx = W1, sy = W2;
+    ctx.save(); ctx.translate(cx, cy);
+    // faint morph axis rings
+    ctx.strokeStyle = 'rgba(' + INK + ',.045)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.ellipse(0, 0, sx * (.38 + i * .13), sy * (.52 + i * .17), 0, 0, TAU); ctx.stroke(); }
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const stag = Math.max(0, Math.min(1, (morph * 1.5 - (p.ax + .5) * .45)));
+      const mx = p.ax + (p.bx - p.ax) * stag;
+      const my = p.ay + (p.by - p.ay) * stag;
+      let tx = mx * sx + Math.sin(t * .8 + p.ph) * (3 + 4 * Math.sin(stag * Math.PI));
+      let ty = my * sy + Math.cos(t * .7 + p.ph) * (3 + 4 * Math.sin(stag * Math.PI));
+      // pointer repulsion in screen coords
+      const px = P.x - cx, py = P.y - cy;
+      const dx = tx - px, dy = ty - py, dist = Math.hypot(dx, dy) + .001;
+      if (P.on && dist < 108) { const f = (1 - dist / 108) * 34; tx += dx / dist * f; ty += dy / dist * f; }
+      if (!p.started) { p.x = tx + (Math.random() - .5) * 140; p.y = ty + (Math.random() - .5) * 100; p.started = true; }
+      if (dt) { p.vx += (tx - p.x) * 26 * dt; p.vy += (ty - p.y) * 26 * dt; p.vx *= Math.pow(.06, dt); p.vy *= Math.pow(.06, dt); p.x += p.vx; p.y += p.vy; }
+      else { p.x = tx; p.y = ty; }
+      const al = p.ch === '·' ? .24 : .34 + .40 * (.5 + .5 * Math.sin(p.ph + t * 1.2)) + p.acc * .24;
+      ctx.fillStyle = p.acc ? 'rgba(' + ACC + ',' + Math.min(.95, al + .25).toFixed(3) + ')' : 'rgba(' + INK + ',' + Math.min(.86, al).toFixed(3) + ')';
+      if (p.ch === '·') { ctx.beginPath(); ctx.arc(p.x, p.y, 1.4, 0, TAU); ctx.fill(); }
+      else {
+        ctx.font = '600 ' + (W < 640 ? 9 : 11.5) + 'px ui-monospace,Menlo,monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.sin(t * .55 + p.ph) * .12); ctx.fillText(p.ch, 0, 0); ctx.restore();
+      }
+    }
+    ctx.restore();
+    // center caption
+    ctx.save(); ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(' + INK + ',.34)'; ctx.font = '500 9px ui-monospace,Menlo,monospace'; ctx.letterSpacing = '3.2px';
+    ctx.fillText(morph < .12 ? 'SHAPE 01 / BLOOM' : morph > .88 ? 'SHAPE 02 / STILL' : 'MORPHING · ' + Math.round(morph * 100) + '%', cx, cy + W2 * .67);
+    ctx.restore();
+    // click rings
+    for (const p of pulses) { const a = (t - p.t0) / 1.05; if (a < 0 || a > 1) continue; ctx.strokeStyle = 'rgba(' + ACC + ',' + ((1 - a) * .28).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p.x, p.y, 8 + a * 78, 0, TAU); ctx.stroke(); }
+    pulses = pulses.filter(p => t - p.t0 < 1.1);
+    if (dt) { const rd = document.getElementById('rd'); if (rd) rd.textContent = target ? 'STILL' : 'BLOOM'; }
+  }
+  onResize();
+
+  resize();
+  function frame(now) {
+    let dt = Math.min((now - last) / 1000, .05); last = now;
+    if (reduce) { if (!window.__drawn) { t = 1.2; draw(); window.__drawn = true; } else if (P.on || pulses.length) draw(); requestAnimationFrame(frame); return; }
+    t += dt; P.vx = P.x - P.px; P.vy = P.y - P.py; P.px = P.x; P.py = P.y;
+    draw(dt, now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

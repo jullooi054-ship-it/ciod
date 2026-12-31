@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>星图 · 夜穹连线 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#04060d;color:#edf2ef;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 46%, transparent 54%, rgba(2,4,9,.76) 100%),
+               linear-gradient(180deg, rgba(2,4,9,.6) 0%, transparent 20%, transparent 78%, rgba(2,4,9,.7) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(160,190,220,.66);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#edf2ef}
+  h1 em{font-style:normal;color:#a9c6e0;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(237,242,239,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(237,242,239,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(169,198,224,.8)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(237,242,239,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(169,198,224,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta .long{display:none}.hint{bottom:74px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 01 · NO.89</div>
+  <h1>星图<em> · </em>夜穹连线</h1>
+  <div class="sub">Night Cartography — Canvas 2D</div>
+</header>
+<div class="hint"><i></i>移动指针把近星连成图 · 点击掷下一枚流星</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL STAR ATLAS · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 1, H = 1, DPR = 1;
+  const stars = [], meteors = [], ripples = [];
+  const ptr = { x: -999, y: -999, tx: -999, ty: -999 };
+  let rot = 0;
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    seed();
+  }
+  function seed() {
+    stars.length = 0;
+    const n = W < 600 ? 190 : 340;
+    for (let i = 0; i < n; i++) {
+      const z = 0.25 + Math.random() * 0.95;
+      stars.push({
+        x: Math.random() * W, y: Math.random() * H, z,
+        r: (0.5 + Math.pow(Math.random(), 2.4) * 1.9) * z,
+        tw: Math.random() * 7, ts: .4 + Math.random() * 1.6,
+        hue: Math.random(),        // 0 冷白 1 暖白
+        hero: false, links: 0
+      });
+    }
+    // 10 颗主星组成“夜穹罗盘”连线图：外圈八点 + 内轴两点（手写比例，随画布自适应）
+    const fig = [
+      [.50, .20], [.66, .29], [.70, .47], [.60, .65], [.40, .65],
+      [.30, .47], [.34, .29], [.50, .46], [.50, .58], [.44, .37]
+    ];
+    for (const [fx, fy] of fig) {
+      stars.push({ x: fx * W, y: fy * H, z: 1.05, r: 2.5, tw: Math.random() * 7, ts: .5, hue: .25, hero: true, links: 0 });
+    }
+  }
+
+  addEventListener('pointermove', e => {
+    if (ptr.tx < -100) { ptr.x = e.clientX; ptr.y = e.clientY; }
+    ptr.tx = e.clientX; ptr.ty = e.clientY;
+  }, { passive: true });
+  addEventListener('pointerleave', () => { ptr.tx = ptr.ty = -999; });
+  addEventListener('pointerdown', e => {
+    ptr.x = ptr.tx = e.clientX; ptr.y = ptr.ty = e.clientY;
+    const a = Math.random() * Math.PI * 2, sp = 520 + Math.random() * 320;
+    meteors.push({ x: e.clientX - Math.cos(a) * 80, y: e.clientY - Math.sin(a) * 80, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1 });
+    ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() });
+  });
+
+  resize();
+  addEventListener('resize', resize, { passive: true });
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const t = now / 1000;
+    if (!reduce) rot += dt * 0.012;
+    if (ptr.tx < -100) { ptr.x += (-999 - ptr.x) * .1; ptr.y += (-999 - ptr.y) * .1; }
+    else { ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 8); ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 8); }
+
+    // 夜空底
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#04060d'); g.addColorStop(.55, '#070c18'); g.addColorStop(1, '#04070f');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // 两团极淡的星云（冷蓝 / 青）
+    const neb = [[W * .26, H * .32, Math.max(W, H) * .5, 'rgba(40,78,128,.16)'], [W * .74, H * .68, Math.max(W, H) * .48, 'rgba(36,102,104,.13)']];
+    for (const [x, y, r, c] of neb) { const rg = ctx.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, c); rg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+
+    const px = (ptr.x - W / 2) / W, py = (ptr.y - H / 2) / H;
+
+    // 先算主星连线（集合：主星 + 近指针星）
+    const near = [];
+    if (ptr.x > -100) {
+      for (const s of stars) {
+        const dx = s.x - ptr.x, dy = s.y - ptr.y, d2 = dx * dx + dy * dy;
+        if (d2 < 190 * 190) near.push({ s, d: Math.sqrt(d2) });
+      }
+      near.sort((a, b) => a.d - b.d);
+      near.length = Math.min(near.length, 16);
+    }
+
+    // 星点绘制
+    for (const s of stars) {
+      const par = (s.z - 0.6) * (px * 22 + py * 12) * (reduce ? 0 : 1);
+      const x = s.x + par * s.z, y = s.y + (py * 14) * s.z;
+      const tw = reduce ? 1 : 0.72 + 0.28 * Math.sin(t * s.ts + s.tw);
+      let isNear = false, nd = 999;
+      for (const q of near) if (q.s === s) { isNear = true; nd = q.d; break; }
+      const col = s.hue > .82 ? [244, 214, 172] : (s.hue < .3 ? [186, 214, 236] : [235, 242, 238]);
+      const a = Math.min(1, (s.hero ? .95 : .3 + s.r * .32) * tw + (isNear ? .5 : 0));
+      ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${a})`;
+      ctx.beginPath(); ctx.arc(x, y, s.r * (isNear ? 1.35 : 1), 0, 7); ctx.fill();
+      if (s.hero || isNear) {
+        const gr = s.r * (s.hero ? 12 : 8);
+        const rg = ctx.createRadialGradient(x, y, 0, x, y, gr);
+        rg.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${s.hero ? .5 : .34})`); rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y, gr, 0, 7); ctx.fill();
+      }
+      if (s.hero) {
+        // 十字星芒
+        ctx.strokeStyle = 'rgba(220,236,248,.35)'; ctx.lineWidth = .7;
+        const L = 5 + s.r * 3.2;
+        ctx.beginPath(); ctx.moveTo(x - L, y); ctx.lineTo(x + L, y); ctx.moveTo(x, y - L); ctx.lineTo(x, y + L); ctx.stroke();
+      }
+    }
+
+    // 主星之间的固定星座线：外圈八角 + 中轴十字 + 斜撑（明确成图，不是随机连点）
+    const hero = stars.filter(s => s.hero);
+    const PAIRS = [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[0,7],[7,8],[8,4],[7,9],[9,1],[9,5],[3,8],[2,7]];
+    ctx.lineWidth = 1;
+    for (let k = 0; k < PAIRS.length; k++) {
+      const a = hero[PAIRS[k][0]], b = hero[PAIRS[k][1]];
+      if (!a || !b) continue;
+      const ax = a.x + (a.z - .6) * px * 22, ay = a.y + py * 14;
+      const bx2 = b.x + (b.z - .6) * px * 22, by = b.y + py * 14;
+      const al = 0.22 + 0.10 * Math.sin(t * .8 + k * .7);
+      const lg = ctx.createLinearGradient(ax, ay, bx2, by);
+      lg.addColorStop(0, `rgba(176,212,238,${al})`); lg.addColorStop(.5, `rgba(222,236,248,${al * 1.35})`); lg.addColorStop(1, `rgba(176,212,238,${al})`);
+      ctx.strokeStyle = lg;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx2, by); ctx.stroke();
+    }
+    // 主星之间的星尘点：沿连线稀疏铺一点微光
+    ctx.fillStyle = 'rgba(196,220,240,.35)';
+    for (let k = 0; k < PAIRS.length; k += 2) {
+      const a = hero[PAIRS[k][0]], b = hero[PAIRS[k][1]];
+      if (!a || !b) continue;
+      for (let m = 1; m < 4; m++) {
+        const u = m / 4;
+        const jx = Math.sin(t * .6 + k * 3 + m) * 3, jy = Math.cos(t * .5 + k + m) * 3;
+        ctx.fillRect(a.x + (b.x - a.x) * u + jx, a.y + (b.y - a.y) * u + jy, 1.4, 1.4);
+      }
+    }
+
+    // 指针连线：由近到远比透明度
+    if (near.length > 1) {
+      for (let i = 0; i < near.length - 1; i++) {
+        const a = near[i], b = near[i + 1];
+        const al = 0.46 * (1 - a.d / 190) * (1 - b.d / 190);
+        if (al > 0.02) {
+          ctx.strokeStyle = `rgba(196,222,240,${al})`;
+          ctx.lineWidth = .8;
+          ctx.beginPath(); ctx.moveTo(a.s.x, a.s.y); ctx.lineTo(b.s.x, b.s.y); ctx.stroke();
+        }
+      }
+      for (let i = 0; i < near.length; i++) {
+        const a = near[i];
+        const al2 = 0.36 * (1 - a.d / 190);
+        ctx.strokeStyle = `rgba(240,196,138,${al2})`;
+        ctx.beginPath(); ctx.moveTo(ptr.x, ptr.y); ctx.lineTo(a.s.x, a.s.y); ctx.stroke();
+      }
+      // 指针处的小十字准星
+      ctx.strokeStyle = 'rgba(240,196,138,.55)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(ptr.x, ptr.y, 7, 0, 7); ctx.stroke();
+    }
+
+    // 流星
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i];
+      m.x += m.vx * dt; m.y += m.vy * dt; m.life -= dt * 0.55;
+      if (m.life <= 0 || m.x < -100 || m.x > W + 100 || m.y < -100 || m.y > H + 100) { meteors.splice(i, 1); continue; }
+      const L = 90;
+      const nx = m.vx, ny = m.vy, nl = Math.hypot(nx, ny) || 1;
+      const tx = m.x - nx / nl * L, ty = m.y - ny / nl * L;
+      const lg = ctx.createLinearGradient(m.x, m.y, tx, ty);
+      lg.addColorStop(0, `rgba(255,236,206,${m.life})`); lg.addColorStop(1, 'rgba(255,236,206,0)');
+      ctx.strokeStyle = lg; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = `rgba(255,244,224,${m.life})`;
+      ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, 7); ctx.fill();
+    }
+    // 点击涟漪
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i]; const age = (now - rp.t0) / 1000;
+      if (age > 1.4) { ripples.splice(i, 1); continue; }
+      const rr = 8 + age * 120, al = (1 - age / 1.4) * .35;
+      ctx.strokeStyle = `rgba(240,196,138,${al})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(rp.x, rp.y, rr, 0, 7); ctx.stroke();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

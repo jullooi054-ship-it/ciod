@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>明光按钮<em> · </em>主与虚 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#080808;color:#f2f0e8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.72) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 24%, transparent 74%, rgba(5,5,5,.76) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,170,114,.80);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,170,114);font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,170,114,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,170,114,.86)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,170,114,.94);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.18em;max-width:78vw}.meta,.read{display:none}.hint{bottom:22px;font-size:9px;letter-spacing:.14em}h1{font-size:30px}}
+  
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 06 · NO.52</div>
+  <h1>明光按钮<em> · </em>主与虚</h1>
+  <div class="sub">Lumen CTA — One Lit, One Ghost, Side by Side · Canvas 2D</div>
+</header>
+<div class="read">PRIMARY <b id="rp">1.00</b> · GHOST <b id="rg">1.00</b></div>
+<div class="hint"><i></i>悬停看亮光与描边一起呼吸 · 点击主钮放出柔光</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>LUMEN CTA PAIR · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  function rr(c, x, y, w, h, r) { r = Math.min(r, w/2, h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+  let W = 1, H = 1, DPR = 1, t = 0, last = performance.now();
+  const P = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, on: false, init: false };
+  let pulses = [];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.init) { P.x = P.px = W * .5; P.y = P.py = H * .5; P.init = true; }
+    if (typeof onResize === 'function') onResize();
+  }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  addEventListener('pointerdown', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; pulses.push({x:e.clientX,y:e.clientY,t0:t}); if (typeof onDown === 'function') onDown(e.clientX, e.clientY); });
+  addEventListener('pointerleave', () => { P.on = false; });
+  
+  const ACC = '214,170,114', INK = '244,240,232';
+  const S = { hp: 0, hg: 0, pp: 0, ppv: 0, pg: 0, pgv: 0, burst: 0, clicks: 0 };
+  let G = {};
+  function geo() {
+    const mob = W < 640;
+    const gap = mob ? 14 : 22, h = mob ? 66 : 78;
+    if (mob) { const w = Math.min(W * .40, 152); return { p: { x: W * .5 - gap / 2 - w, y: H * .54 - h / 2, w, h }, g: { x: W * .5 + gap / 2, y: H * .54 - h / 2, w, h } }; }
+    const w = Math.min(W * .22, 248); return { p: { x: W * .5 - gap / 2 - w, y: H * .54 - h / 2, w, h }, g: { x: W * .5 + gap / 2, y: H * .54 - h / 2, w, h } };
+  }
+  function onResize() { G = geo(); }
+  function onDown() {
+    const pp = G.p, pg = G.g;
+    if (P.x > pp.x && P.x < pp.x + pp.w && P.y > pp.y && P.y < pp.y + pp.h) { S.ppv = 11; S.burst = 1; S.clicks++; }
+    if (P.x > pg.x && P.x < pg.x + pg.w && P.y > pg.y && P.y < pg.y + pg.h) { S.pgv = 11; }
+  }
+  addEventListener('pointerup', () => { S.ppv = -6; S.pgv = -6; });
+  function draw(dt) {
+    G = geo(); const pp = G.p, pg = G.g;
+    const inp = P.on && P.x > pp.x && P.x < pp.x + pp.w && P.y > pp.y && P.y < pp.y + pp.h;
+    const ing = P.on && P.x > pg.x && P.x < pg.x + pg.w && P.y > pg.y && P.y < pg.y + pg.h;
+    if (dt) {
+      S.hp += ((inp ? 1 : 0) - S.hp) * Math.min(1, dt * 9);
+      S.hg += ((ing ? 1 : 0) - S.hg) * Math.min(1, dt * 9);
+      S.ppv += (-S.pp * 300 - S.ppv * 20) * dt; S.pp += S.ppv * dt; S.pp = Math.max(-.32, Math.min(.32, S.pp));
+      S.pgv += (-S.pg * 300 - S.pgv * 20) * dt; S.pg += S.pgv * dt; S.pg = Math.max(-.32, Math.min(.32, S.pg));
+      S.burst = Math.max(0, S.burst - dt * 1.15);
+    }
+    const cx = W * .5, cy = pp.y + pp.h / 2;
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .74);
+    bg.addColorStop(0, '#19150f'); bg.addColorStop(.5, '#0c0a08'); bg.addColorStop(1, '#060606');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const breathe = .5 + .5 * Math.sin(t * 1.3);
+    // primary soft bloom on background
+    const pxc = pp.x + pp.w / 2, pyc = pp.y + pp.h / 2;
+    const bloom = ctx.createRadialGradient(pxc, pyc, pp.w * .1, pxc, pyc, pp.w * (.70 + S.hp * .12 + S.burst * .22));
+    bloom.addColorStop(0, 'rgba(' + ACC + ',' + (.18 + S.hp * .10 + S.burst * .16 + breathe * .03).toFixed(3) + ')'); bloom.addColorStop(.52, 'rgba(' + ACC + ',' + (.05 + S.hp * .03).toFixed(3) + ')'); bloom.addColorStop(1, 'rgba(' + ACC + ',0)');
+    ctx.fillStyle = bloom; ctx.fillRect(0, 0, W, H);
+    // ripple under buttons for primary click
+    if (S.burst > 0) {
+      const a = 1 - S.burst;
+      ctx.strokeStyle = 'rgba(' + ACC + ',' + (S.burst * .42).toFixed(3) + ')'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.ellipse(pxc, pyc, pp.w * (.35 + a * .34), pp.h * (.6 + a * .5), 0, 0, TAU); ctx.stroke();
+    }
+    // ---- primary ----
+    ctx.save(); ctx.translate(pxc, pyc); ctx.scale(1 + S.pp * .04, 1 + S.pp * .04); ctx.translate(-pxc, -pyc);
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 14; rr(ctx, pp.x, pp.y, pp.w, pp.h, pp.h / 2); ctx.fillStyle = '#0e0b08'; ctx.fill(); ctx.restore();
+    const pgd = ctx.createLinearGradient(0, pp.y, 0, pp.y + pp.h);
+    pgd.addColorStop(0, '#f4c891'); pgd.addColorStop(.35, '#dba970'); pgd.addColorStop(.75, '#b98252'); pgd.addColorStop(1, '#8d5f3a');
+    rr(ctx, pp.x, pp.y, pp.w, pp.h, pp.h / 2); ctx.fillStyle = pgd; ctx.fill();
+    ctx.save(); rr(ctx, pp.x, pp.y, pp.w, pp.h, pp.h / 2); ctx.clip();
+    // inner top highlight
+    const pt = ctx.createLinearGradient(0, pp.y, 0, pp.y + pp.h * .55);
+    pt.addColorStop(0, 'rgba(255,250,238,.55)'); pt.addColorStop(.5, 'rgba(255,250,238,.08)'); pt.addColorStop(1, 'rgba(255,250,238,0)');
+    ctx.fillStyle = pt; ctx.beginPath(); ctx.ellipse(pxc, pp.y + pp.h * .14, pp.w * .43, pp.h * .28, 0, 0, TAU); ctx.fill();
+    // bottom chromatic shade
+    const pb = ctx.createLinearGradient(0, pp.y + pp.h * .55, 0, pp.y + pp.h);
+    pb.addColorStop(0, 'rgba(70,36,16,0)'); pb.addColorStop(1, 'rgba(70,36,16,.42)'); ctx.fillStyle = pb; ctx.fillRect(pp.x, pp.y + pp.h * .5, pp.w, pp.h * .5);
+    // pointer sheen
+    if (P.on) {
+      const sh = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, pp.w * .46);
+      sh.addColorStop(0, 'rgba(255,248,232,' + (.20 * S.hp + .04).toFixed(3) + ')'); sh.addColorStop(1, 'rgba(255,248,232,0)');
+      ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = sh; ctx.fillRect(pp.x, pp.y, pp.w, pp.h); ctx.globalCompositeOperation = 'source-over';
+    }
+    // pulse line inside
+    for (const p of pulses) { const a = (t - p.t0) / .8; if (a < 0 || a > 1) continue; ctx.strokeStyle = 'rgba(255,248,232,' + ((1 - a) * .30).toFixed(3) + ')'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x, p.y, 4 + a * pp.w * .55, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+    rr(ctx, pp.x + .6, pp.y + .6, pp.w - 1.2, pp.h - 1.2, pp.h / 2); ctx.strokeStyle = 'rgba(255,246,226,' + (.34 + S.hp * .3).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke();
+    // label
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fs = W < 640 ? 14 : 15;
+    ctx.fillStyle = 'rgba(36,22,11,.92)'; ctx.font = '700 ' + fs + 'px -apple-system,"Segoe UI",sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = (W < 640 ? '2px' : '3.4px');
+    ctx.fillText(S.clicks % 5 === 0 ? '开始创作' : '再来一次', pxc, pyc - 7);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+    ctx.font = '600 9px ui-monospace,Menlo,monospace'; ctx.fillStyle = 'rgba(52,31,14,.70)';
+    ctx.fillText('LUMEN · PRIMARY', pxc, pyc + 12);
+    ctx.restore();
+    // ---- ghost ----
+    const gxc = pg.x + pg.w / 2, gyc = pg.y + pg.h / 2;
+    ctx.save(); ctx.translate(gxc, gyc); ctx.scale(1 + S.pg * .04, 1 + S.pg * .04); ctx.translate(-gxc, -gyc);
+    rr(ctx, pg.x, pg.y, pg.w, pg.h, pg.h / 2); ctx.fillStyle = 'rgba(255,244,224,' + (.02 + S.hg * .07).toFixed(3) + ')'; ctx.fill();
+    // inner soft glow when hovered
+    ctx.save(); rr(ctx, pg.x, pg.y, pg.w, pg.h, pg.h / 2); ctx.clip();
+    const gg = ctx.createRadialGradient(gxc, gyc, pg.h * .1, gxc, gyc, pg.w * .55);
+    gg.addColorStop(0, 'rgba(' + ACC + ',' + (.12 + S.hg * .18).toFixed(3) + ')'); gg.addColorStop(.6, 'rgba(' + ACC + ',.02)'); gg.addColorStop(1, 'rgba(' + ACC + ',0)');
+    ctx.fillStyle = gg; ctx.fillRect(pg.x, pg.y, pg.w, pg.h);
+    if (P.on) {
+      const sh = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, pg.w * .44);
+      sh.addColorStop(0, 'rgba(255,244,222,' + (.14 * S.hg + .02).toFixed(3) + ')'); sh.addColorStop(1, 'rgba(255,244,222,0)');
+      ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = sh; ctx.fillRect(pg.x, pg.y, pg.w, pg.h); ctx.globalCompositeOperation = 'source-over';
+    }
+    for (const p of pulses) { const a = (t - p.t0) / .8; if (a < 0 || a > 1) continue; ctx.strokeStyle = 'rgba(' + ACC + ',' + ((1 - a) * .28).toFixed(3) + ')'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(p.x, p.y, 4 + a * pg.w * .5, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+    // dashed inner rim for "虚"
+    ctx.setLineDash([5, 5]); rr(ctx, pg.x + 5, pg.y + 5, pg.w - 10, pg.h - 10, pg.h / 2 - 5); ctx.strokeStyle = 'rgba(255,240,216,' + (.12 + S.hg * .16).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+    rr(ctx, pg.x + .6, pg.y + .6, pg.w - 1.2, pg.h - 1.2, pg.h / 2); ctx.strokeStyle = 'rgba(242,232,214,' + (.38 + S.hg * .34).toFixed(3) + ')'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(' + INK + ',' + (.82 + S.hg * .14).toFixed(3) + ')'; ctx.font = '600 ' + fs + 'px -apple-system,"Segoe UI",sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = (W < 640 ? '2px' : '3.4px');
+    ctx.fillText('先看看', gxc, gyc - 7);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+    ctx.font = '500 9px ui-monospace,Menlo,monospace'; ctx.fillStyle = 'rgba(' + ACC + ',' + (.52 + S.hg * .36).toFixed(3) + ')';
+    ctx.fillText('LUMEN · GHOST', gxc, gyc + 12);
+    ctx.restore();
+    pulses = pulses.filter(p => t - p.t0 < .9);
+    if (dt) { const rp = document.getElementById('rp'), rg = document.getElementById('rg'); if (rp) rp.textContent = (1 + S.hp * .04).toFixed(2); if (rg) rg.textContent = (1 + S.hg * .04).toFixed(2); }
+  }
+
+  resize();
+  function frame(now) {
+    let dt = Math.min((now - last) / 1000, .05); last = now;
+    if (reduce) { if (!window.__drawn) { t = 1.2; draw(); window.__drawn = true; } else if (P.on || pulses.length) draw(); requestAnimationFrame(frame); return; }
+    t += dt; P.vx = P.x - P.px; P.vy = P.y - P.py; P.px = P.x; P.py = P.y;
+    draw(dt, now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

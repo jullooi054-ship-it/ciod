@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>诊断面板 · 三图 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#020808;color:#f2f5f4;
+    font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 46%, transparent 58%, rgba(1,4,4,.72) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.28em;color:rgba(255,255,255,.40);text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .eyebrow b{font-weight:500;color:rgba(52,176,211,.72)}
+  h1{margin-top:12px;font-size:clamp(30px,4.2vw,56px);font-weight:200;letter-spacing:.06em;line-height:1;color:#f2f5f4}
+  h1 em{font-style:normal;color:#34b0d3;font-weight:200}
+  .sub{margin-top:12px;font-size:11px;letter-spacing:.24em;color:rgba(255,255,255,.36);text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(255,255,255,.30);line-height:1.9;pointer-events:none;text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .meta b{font-weight:500;color:rgba(52,176,211,.70)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.20em;
+    color:rgba(255,255,255,.30);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(52,176,211,.55);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:9px;letter-spacing:.16em}.meta{display:none}.hint{bottom:24px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL <b>/</b> DIAGNOSTIC INSTRUMENT <b>/</b> NO.95</div>
+  <h1>诊断面板<em> · </em>三图</h1>
+  <div class="sub">Wave · Spectrum · Gauge — Canvas 2D Instrument</div>
+</header>
+<div class="hint"><i></i>悬停看准星读数 · 点击任一图表切换它的采样模式</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">THREE COLUMN READOUT · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const MONO = 'ui-monospace,"SF Mono","JetBrains Mono","Menlo","Consolas","Noto Sans Mono",monospace';
+  const SANS = '"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+  // 配色照复刻站 Diagnostics：近黑底 #020808 + 单一钢青 #34b0d3 + 白不同透明度，极细字、极细线
+  const CY = '52,176,211';
+  const WH = '255,255,255';
+  let W = 1, H = 1, DPR = 1;
+  let panels = [];
+  const ptr = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4 };
+  let modeA = 0, modeB = 0, modeC = 0;
+  let gaugeV = 0.62, gaugeT = 0.62, lastClickT = -1e9;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function layout() {
+    const small = W < 600;
+    const top = small ? Math.max(178, H * 0.22) : Math.max(190, H * 0.23);
+    const bottom = small ? 58 : 74;
+    const mx = small ? 16 : Math.max(40, W * 0.045);
+    const gap = small ? 12 : 18;
+    const aw = W - mx * 2, ah = H - top - bottom;
+    panels = [];
+    if (small) {
+      const wt = [0.29, 0.30, 0.41], phs = wt.map(w0 => (ah - gap * 2) * w0);
+      let yy = top;
+      ['wave', 'spec', 'gauge'].forEach((k, i) => { panels.push({ kind: k, x: mx, y: yy, w: aw, h: phs[i], idx: i }); yy += phs[i] + gap; });
+    } else {
+      const pw = (aw - gap * 2) / 3;
+      ['wave', 'spec', 'gauge'].forEach((k, i) => panels.push({ kind: k, x: mx + i * (pw + gap), y: top, w: pw, h: ah, idx: i }));
+    }
+  }
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    layout();                       // F1：尺寸先定，再排面板
+    ptr.x = ptr.tx = W * 0.5; ptr.y = ptr.ty = H * 0.55;
+  }
+  addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 140); }, { passive: true });
+  addEventListener('pointermove', e => { ptr.tx = e.clientX; ptr.ty = e.clientY; }, { passive: true });
+  addEventListener('pointerdown', e => {
+    ptr.tx = ptr.x = e.clientX; ptr.ty = ptr.y = e.clientY;
+    const p = hit(e.clientX, e.clientY);
+    if (!p) return;
+    lastClickT = performance.now();
+    if (p.kind === 'wave') modeA = (modeA + 1) % 3;
+    if (p.kind === 'spec') modeB = (modeB + 1) % 3;
+    if (p.kind === 'gauge') { modeC = (modeC + 1) % 3; gaugeT = [0.38, 0.64, 0.88][modeC]; }
+  });
+  function hit(x, y) {
+    for (const p of panels) if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return p;
+    return null;
+  }
+
+  resize();
+  let last = performance.now(), t = 0;
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  }
+
+  // ---------- 面板 1：波形 ----------
+  function drawWave(p, hover) {
+    const padX = 20, padTop = 54, padBot = 36;
+    const x0 = p.x + padX, x1 = p.x + p.w - padX, y0 = p.y + padTop, y1 = p.y + p.h - padBot;
+    const midY = (y0 + y1) / 2, amp = (y1 - y0) * 0.42;
+    // 极细方格：白 3.5% + 中线 7%
+    ctx.strokeStyle = `rgba(${WH},.035)`; ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) { const y = Math.round(y0 + (y1 - y0) * i / 4) + .5; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+    for (let i = 0; i <= 6; i++) { const x = Math.round(x0 + (x1 - x0) * i / 6) + .5; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); }
+    ctx.strokeStyle = `rgba(${WH},.075)`;
+    ctx.beginPath(); ctx.moveTo(x0, Math.round(midY) + .5); ctx.lineTo(x1, Math.round(midY) + .5); ctx.stroke();
+    // 波形：三组参数（点击切换）
+    const P = [
+      { f1: 1.0, f2: 2.7, f3: 5.3, sp: 2.6, n: 'A / DUAL-TONE' },
+      { f1: 1.7, f2: 3.9, f3: 7.1, sp: 3.4, n: 'B / HIGH PULSE' },
+      { f1: 0.6, f2: 1.3, f3: 4.2, sp: 1.8, n: 'C / LOW DRIFT' }
+    ][modeA];
+    const N = 150;
+    const ph = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1);
+      const env = Math.sin(u * Math.PI) * 0.55 + 0.45;
+      let v = Math.sin(u * 22 * P.f1 - t * P.sp) * 0.52
+            + Math.sin(u * 22 * P.f2 + t * P.sp * 1.4) * 0.24
+            + Math.sin(u * 22 * P.f3 - t * P.sp * 0.7) * 0.11;
+      ph[i] = midY - v * amp * env;
+    }
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x0, y0 - 4, x1 - x0, y1 - y0 + 8); ctx.clip();
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, `rgba(${CY},.35)`); g.addColorStop(.55, `rgba(${CY},.95)`); g.addColorStop(1, `rgba(186,236,250,.95)`);
+    ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) { const x = x0 + (x1 - x0) * i / (N - 1); i ? ctx.lineTo(x, ph[i]) : ctx.moveTo(x, ph[i]); }
+    ctx.stroke();
+    ctx.restore();
+    // 副波（白 8% 细线）
+    ctx.strokeStyle = `rgba(${WH},.10)`; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1), x = x0 + (x1 - x0) * u;
+      const y = midY - Math.sin(u * 33 * P.f2 + t * P.sp * 1.9) * amp * 0.28;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+    // 指针准星：1px 白 20% 竖线 + 2px 钢青点
+    let readout = '— — —';
+    if (hover) {
+      const cxr = clamp(ptr.x, x0, x1);
+      const u = (cxr - x0) / (x1 - x0);
+      const idx = Math.round(u * (N - 1));
+      const val = ((midY - ph[idx]) / amp).toFixed(2);
+      readout = `t ${u.toFixed(2)} / sig ${val}`;
+      ctx.strokeStyle = `rgba(${WH},.22)`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(cxr) + .5, y0); ctx.lineTo(Math.round(cxr) + .5, y1); ctx.stroke();
+      ctx.fillStyle = `rgba(${CY},.95)`;
+      ctx.beginPath(); ctx.arc(cxr, ph[idx], 2.2, 0, TAU); ctx.fill();
+    }
+    return { readout, footer: P.n };
+  }
+
+  // ---------- 面板 2：频谱 ----------
+  function drawSpec(p, hover) {
+    const padX = 20, padTop = 54, padBot = 36;
+    const x0 = p.x + padX, x1 = p.x + p.w - padX, y0 = p.y + padTop, y1 = p.y + p.h - padBot;
+    const small = p.w < 240;
+    const NB = small ? 16 : 28, gap = small ? 3 : 4;
+    const bw = (x1 - x0 - gap * (NB - 1)) / NB;
+    const cfg = [
+      { pk: [.22, .55, .82], w: [.09, .07, .13], sp: .45, n: 'A / THREE PEAKS' },
+      { pk: [.40, .74], w: [.20, .12], sp: .80, n: 'B / DUAL FOCUS' },
+      { pk: [.12, .35, .58, .86], w: [.06, .06, .06, .06], sp: .60, n: 'C / COMB' }
+    ][modeB];
+    ctx.strokeStyle = `rgba(${WH},.12)`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, Math.round(y1) + .5); ctx.lineTo(x1, Math.round(y1) + .5); ctx.stroke();
+    let hoverIdx = -1;
+    if (hover) hoverIdx = clamp(Math.floor((ptr.x - x0) / (x1 - x0) * NB), 0, NB - 1);
+    for (let i = 0; i < NB; i++) {
+      const u = (i + .5) / NB;
+      let v = 0.05;
+      for (let k = 0; k < cfg.pk.length; k++) {
+        const c = cfg.pk[k] + 0.035 * Math.sin(t * 0.5 + k * 2.1 + i * .2);
+        v += Math.exp(-((u - c) * (u - c)) / (2 * cfg.w[k] * cfg.w[k])) * (0.62 + 0.28 * Math.sin(t * cfg.sp + k * 1.3 + i * .9));
+      }
+      v += 0.04 * Math.sin(t * 3.1 + i * 1.7) + 0.02 * Math.sin(t * 7.3 + i);
+      v = clamp(v, 0.03, 1);
+      const bh = v * (y1 - y0);
+      const bx = x0 + i * (bw + gap);
+      const g = ctx.createLinearGradient(0, y1, 0, y1 - bh);
+      g.addColorStop(0, `rgba(${CY},.12)`); g.addColorStop(.55, `rgba(${CY},.58)`); g.addColorStop(1, `rgba(196,238,250,.92)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(bx, y1 - bh, bw, bh);
+      // 峰顶细帽：白 45%，1px
+      ctx.fillStyle = `rgba(${WH},.45)`;
+      ctx.fillRect(bx, y1 - bh - 2.5, bw, 1);
+      if (i === hoverIdx) { ctx.strokeStyle = `rgba(${WH},.26)`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(bx) - .5, Math.round(y1 - bh - 3) - .5, Math.round(bw) + 1, Math.round(bh) + 4); }
+    }
+    return { readout: hoverIdx >= 0 ? `bin ${String(hoverIdx + 1).padStart(2, '0')}/${NB}` : '— / —', footer: cfg.n };
+  }
+
+  // ---------- 面板 3：环形仪表 ----------
+  function drawGauge(p) {
+    const cxg = p.x + p.w * 0.5;
+    const topPad = 48, botPad = 30;
+    const availV = p.h - topPad - botPad;
+    const cyg = p.y + topPad + availV * 0.5;
+    const R = Math.min((p.w - 110) * 0.5, availV * 0.5 - 13);
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;      // 270° 弧
+    // 外圈刻度：白 18%，每 6 格长线
+    ctx.strokeStyle = `rgba(${WH},.20)`; ctx.lineWidth = 1;
+    for (let i = 0; i <= 54; i++) {
+      const a = a0 + (a1 - a0) * i / 54, long = i % 6 === 0;
+      const r1 = R + 9, r2 = R + (long ? 17 : 13);
+      ctx.beginPath(); ctx.moveTo(cxg + Math.cos(a) * r1, cyg + Math.sin(a) * r1); ctx.lineTo(cxg + Math.cos(a) * r2, cyg + Math.sin(a) * r2); ctx.stroke();
+    }
+    // 底弧：白 6%
+    ctx.strokeStyle = `rgba(${WH},.07)`; ctx.lineWidth = 6; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.arc(cxg, cyg, R, a0, a1); ctx.stroke();
+    // 进度弧：钢青，无发光
+    const v = clamp(gaugeV, 0, 1);
+    const g = ctx.createLinearGradient(cxg - R, cyg, cxg + R, cyg);
+    g.addColorStop(0, `rgba(${CY},.30)`); g.addColorStop(.55, `rgba(${CY},.92)`); g.addColorStop(1, `rgba(186,236,250,.95)`);
+    ctx.strokeStyle = g; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(cxg, cyg, R, a0, a0 + (a1 - a0) * v); ctx.stroke();
+    // 内细环：白 9%
+    ctx.strokeStyle = `rgba(${WH},.09)`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cxg, cyg, R - 14, a0, a1); ctx.stroke();
+    // 指针：白 75%，1px
+    const na = a0 + (a1 - a0) * v;
+    ctx.strokeStyle = `rgba(${WH},.72)`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cxg + Math.cos(na) * (R - 24), cyg + Math.sin(na) * (R - 24)); ctx.lineTo(cxg + Math.cos(na) * (R + 10), cyg + Math.sin(na) * (R + 10)); ctx.stroke();
+    ctx.fillStyle = `rgba(${CY},.95)`; ctx.beginPath(); ctx.arc(cxg + Math.cos(na) * (R + 10), cyg + Math.sin(na) * (R + 10), 2.2, 0, TAU); ctx.fill();
+    // 中心数值：极细等宽
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = `rgba(${WH},.92)`;
+    ctx.font = `200 ${Math.max(20, R * 0.46).toFixed(0)}px ${MONO}`;
+    ctx.fillText((v * 100).toFixed(1), cxg, cyg - R * 0.06);
+    ctx.fillStyle = `rgba(${WH},.34)`;
+    ctx.font = `400 ${Math.max(9, R * 0.12).toFixed(0)}px ${MONO}`;
+    ctx.fillText('L O A D  %', cxg, cyg + R * 0.40);
+    const labels = ['A / STEADY LOAD', 'B / PEAK SAMPLE', 'C / OVER LIMIT'];
+    return { readout: (v * 100).toFixed(1) + ' %', footer: labels[modeC] };
+  }
+
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    t += reduce ? 0 : dt;
+    ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 10);
+    ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 10);
+    if (modeC === 0) gaugeT = 0.60 + 0.10 * Math.sin(t * 0.35);
+    gaugeV += (gaugeT - gaugeV) * Math.min(1, dt * 3.2);
+
+    // 底色：几乎纯黑的墨绿黑 #020808，中心只留一点灰（照复刻站 Diagnostics）
+    const bg = ctx.createRadialGradient(W * .5, H * .55, 0, W * .5, H * .5, Math.max(W, H) * .78);
+    bg.addColorStop(0, '#071011'); bg.addColorStop(.55, '#040b0c'); bg.addColorStop(1, '#020808');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 指针手电：600px 半径、4% 钢青，只作“屏幕上有湿度”的暗示
+    const fl = ctx.createRadialGradient(ptr.x, ptr.y, 0, ptr.x, ptr.y, Math.min(W, H) * 0.50);
+    fl.addColorStop(0, `rgba(${CY},.055)`); fl.addColorStop(1, `rgba(${CY},0)`);
+    ctx.fillStyle = fl; ctx.fillRect(0, 0, W, H);
+
+    const hovered = hit(ptr.x, ptr.y);
+    for (const p of panels) {
+      const hov = hovered === p;
+      // 面板底：white/2.5 玻璃 + 极细描边（不要阴影，不要蓝绿发光）
+      rr(p.x, p.y, p.w, p.h, 2); ctx.fillStyle = `rgba(${WH},.022)`; ctx.fill();
+      rr(p.x + .5, p.y + .5, p.w - 1, p.h - 1, 2);
+      ctx.strokeStyle = hov ? `rgba(${CY},.30)` : `rgba(${WH},.065)`; ctx.lineWidth = 1; ctx.stroke();
+      // 顶边一道钢青渐变光线（左亮右隐）
+      const tg = ctx.createLinearGradient(p.x + 12, 0, p.x + p.w - 12, 0);
+      tg.addColorStop(0, `rgba(${CY},${hov ? .55 : .34})`); tg.addColorStop(1, `rgba(${CY},0)`);
+      ctx.strokeStyle = tg; ctx.beginPath(); ctx.moveTo(p.x + 12, p.y + .5); ctx.lineTo(p.x + p.w - 12, p.y + .5); ctx.stroke();
+      // 四角 1.5px 方角标 #34b0d3/30
+      const L = 10, kx = p.x + 1, ky = p.y + 1, kx2 = p.x + p.w - 1, ky2 = p.y + p.h - 1;
+      ctx.strokeStyle = `rgba(${CY},${hov ? .55 : .30})`; ctx.lineWidth = 1.5; ctx.beginPath();
+      ctx.moveTo(kx, ky + L); ctx.lineTo(kx, ky); ctx.lineTo(kx + L, ky);
+      ctx.moveTo(kx2 - L, ky); ctx.lineTo(kx2, ky); ctx.lineTo(kx2, ky + L);
+      ctx.moveTo(kx2, ky2 - L); ctx.lineTo(kx2, ky2); ctx.lineTo(kx2 - L, ky2);
+      ctx.moveTo(kx + L, ky2); ctx.lineTo(kx, ky2); ctx.lineTo(kx, ky2 - L);
+      ctx.stroke();
+      // 面板顶栏：等宽小号 uppercase 白 40%，右上一个钢青小方点
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = `500 10px ${MONO}`; ctx.fillStyle = `rgba(${WH},.40)`;
+      const titles = { wave: '01 / WAVEFORM', spec: '02 / SPECTRUM', gauge: '03 / LOAD GAUGE' };
+      ctx.fillText(titles[p.kind], p.x + 20, p.y + 27);
+      const blink = 0.35 + 0.35 * Math.sin(t * 2.4 + p.idx * 2);
+      ctx.fillStyle = `rgba(${CY},${blink.toFixed(3)})`;
+      ctx.fillRect(p.x + p.w - 24, p.y + 25.5, 3, 3);
+
+      let res;
+      if (p.kind === 'wave') res = drawWave(p, hov);
+      else if (p.kind === 'spec') res = drawSpec(p, hov);
+      else res = drawGauge(p);
+
+      // 底部读数行：白 36 / 24，等宽 10px
+      ctx.textAlign = 'left'; ctx.font = `400 10px ${MONO}`; ctx.fillStyle = `rgba(${WH},.38)`;
+      ctx.fillText(res.readout, p.x + 20, p.y + p.h - 19);
+      ctx.textAlign = 'right'; ctx.font = `400 10px ${MONO}`; ctx.fillStyle = `rgba(${WH},.26)`;
+      ctx.fillText(res.footer, p.x + p.w - 20, p.y + p.h - 19);
+    }
+
+    // 点击反馈：极小钢青细环（8→30px，0.4s 内消失，不铺亮屏）
+    const age = (now - lastClickT) / 1000;
+    if (age < 0.4) {
+      ctx.strokeStyle = `rgba(${CY},${(0.24 * (1 - age / .4)).toFixed(3)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(ptr.x, ptr.y, 7 + age * 24, 0, TAU); ctx.stroke();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

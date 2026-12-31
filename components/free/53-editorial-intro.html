@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>卷首 · 动能 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0a0907;color:#f2efe2;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .bg{position:fixed;inset:0;background:
+    radial-gradient(48% 46% at 24% 28%, rgba(206,152,96,.16), transparent 70%),
+    radial-gradient(40% 42% at 82% 78%, rgba(140,86,56,.13), transparent 72%),
+    radial-gradient(30% 30% at 55% 50%, rgba(240,214,170,.05), transparent 68%),
+    #0a0907;pointer-events:none}
+  .grain{position:fixed;inset:0;pointer-events:none;opacity:.5;background-image:repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px);mix-blend-mode:overlay}
+  .veil{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(125% 100% at 50% 50%, transparent 46%, rgba(4,4,4,.74) 100%),linear-gradient(180deg, rgba(5,5,5,.62) 0%, transparent 24%, transparent 74%, rgba(5,5,5,.78) 100%)}
+  .lamp{position:fixed;width:560px;height:560px;left:0;top:0;border-radius:50%;pointer-events:none;z-index:1;
+    background:radial-gradient(circle, rgba(255,228,184,.11), rgba(214,162,106,.05) 38%, rgba(214,162,106,0) 68%);
+    transform:translate(calc(var(--lx,50vw) - 50%),calc(var(--ly,40vh) - 50%));transition:transform .5s cubic-bezier(.16,1,.3,1);will-change:transform}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);z-index:3;pointer-events:none}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,166,112,.8);text-transform:uppercase}
+  .sub-top{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(242,240,232,.44);text-transform:uppercase}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:3;text-align:right;pointer-events:none;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,166,112,.94);font-weight:500}
+  main{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;justify-content:center;padding:clamp(120px,16vh,150px) clamp(20px,6vw,84px) clamp(78px,11vh,104px)}
+  .kicker{display:flex;align-items:center;gap:12px;font-size:10px;letter-spacing:.34em;color:rgba(214,166,112,.8);text-transform:uppercase}
+  .kicker i{display:inline-block;width:34px;height:1px;background:rgba(214,166,112,.7)}
+  .title{margin-top:clamp(18px,3.4vh,34px);font-family:Georgia,"Noto Serif SC","Songti SC","SimSun",serif;font-weight:400;line-height:.98;letter-spacing:.02em;color:#f3efe2}
+  .line{display:block;overflow:hidden;padding-bottom:.08em;white-space:nowrap}
+  .title .l1{font-size:clamp(60px,12.4vw,164px)}
+  .title .l2{font-size:clamp(52px,10.2vw,136px);margin-left:clamp(0px,8vw,120px)}
+  .title em{font-style:italic;color:rgb(214,166,112);font-weight:400}
+  .ch{display:inline-block;transform:translateY(112%) rotate(4deg);opacity:0;transition:transform .95s cubic-bezier(.16,1,.3,1),opacity .55s ease;will-change:transform}
+  .in .ch{transform:translateY(0) rotate(0);opacity:1}
+  .foot-row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin-top:clamp(22px,4.2vh,44px)}
+  .lede{max-width:min(470px,60vw);font-size:clamp(12px,1.05vw,14px);line-height:2;letter-spacing:.08em;color:rgba(242,239,226,.6)}
+  .lede b{color:rgba(242,239,226,.9);font-weight:500}
+  .side{text-align:right;flex-shrink:0}
+  .issue{font-family:Georgia,serif;font-style:italic;font-size:14px;color:rgba(214,166,112,.86);letter-spacing:.04em}
+  .replay{margin-top:14px;display:inline-flex;align-items:center;gap:9px;background:rgba(255,244,224,.04);border:1px solid rgba(214,166,112,.34);color:#efd5b3;border-radius:999px;padding:10px 16px;font:inherit;font-size:11px;letter-spacing:.22em;cursor:pointer;transition:background .3s,border-color .3s,transform .3s cubic-bezier(.16,1,.3,1)}
+  .replay:hover{background:rgba(214,166,112,.14);border-color:rgba(214,166,112,.7);transform:translateY(-2px)}
+  .replay:active{transform:scale(.96)}
+  .replay s{width:18px;height:1px;background:rgba(214,166,112,.7);text-decoration:none;position:relative;transition:transform .4s}
+  .replay:hover s{transform:rotate(180deg)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:3;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,166,112,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:3;text-align:right;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,166,112,.86)}
+  @media (max-width:640px){.sub-top{font-size:10px;letter-spacing:.18em}.meta,.read{display:none}.hint{bottom:18px;font-size:9px;letter-spacing:.14em}main{padding:112px 22px 76px}.title .l1{font-size:clamp(44px,14.4vw,80px)}.title .l2{font-size:clamp(38px,12.4vw,68px);margin-left:7vw}.foot-row{flex-direction:column;align-items:flex-start;gap:18px;margin-top:22px}.lede{max-width:100%;font-size:12px;line-height:1.85}.side{text-align:left}.issue{font-size:12px}.replay{padding:9px 14px}}
+  @media (prefers-reduced-motion:reduce){.ch{transition:none;opacity:1;transform:none}.lamp{transition:none}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="grain"></div>
+<div class="lamp" id="lamp"></div>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 06 · NO.53</div>
+  <div class="sub-top">Editorial Intro — A Kinetic Cover Line</div>
+</header>
+<div class="read">SEQUENCE <b id="seq">01</b> · REPLAY <b id="rp">READY</b></div>
+<main id="main">
+  <div class="kicker"><i></i><span>卷首 · 动能 · 第三期</span></div>
+  <div class="title" id="title" aria-label="写给每一个慢慢来的清晨">
+    <span class="line l1" data-text="写给每一个"></span>
+    <span class="line l2" data-text="慢慢来的清晨"></span>
+  </div>
+  <div class="foot-row">
+    <p class="lede"><b>不催促，也不落后。</b>把每一件小事做慢一点、做稳一点——好的动效从来不是一眼惊艳，而是用久了依然觉得顺手、安静、有分寸。</p>
+    <div class="side">
+      <div class="issue">Issue No.03 · 冬日卷</div><br>
+      <button class="replay" id="replay">重播这一行字 <s></s></button>
+    </div>
+  </div>
+</main>
+<div class="hint"><i></i>移动指针看纸面泛光 · 点击重播逐字入场</div>
+<div class="meta"><div><b>DOM · CSS</b> · 0 EXTERNAL ASSETS</div><div>EDITORIAL INTRO · 2026</div></div>
+<script>
+(() => {
+  const title = document.getElementById('title'), main = document.getElementById('main'), lamp = document.getElementById('lamp');
+  const seq = document.getElementById('seq'), rp = document.getElementById('rp');
+  let run = 0, timer = [];
+  function build() {
+    title.querySelectorAll('.line').forEach((line, li) => {
+      const txt = line.dataset.text;
+      line.innerHTML = '';
+      [...txt].forEach((c, ci) => {
+        const s = document.createElement('span'); s.className = 'ch'; s.textContent = c;
+        s.style.transitionDelay = (li * .18 + ci * .055) + 's';
+        if (li === 1 && ci === 0) s.style.color = 'rgb(214,166,112)';
+        line.appendChild(s);
+      });
+    });
+  }
+  function play() {
+    timer.forEach(clearTimeout); timer = [];
+    main.classList.remove('in');
+    title.querySelectorAll('.ch').forEach(c => { c.style.transitionDelay = '0s'; });
+    void main.offsetWidth;
+    build();
+    run++; seq.textContent = String(run).padStart(2, '0'); rp.textContent = 'PLAYING';
+    requestAnimationFrame(() => requestAnimationFrame(() => main.classList.add('in')));
+    timer.push(setTimeout(() => { rp.textContent = 'READY'; }, 1700));
+  }
+  addEventListener('pointermove', e => {
+    lamp.style.setProperty('--lx', e.clientX + 'px'); lamp.style.setProperty('--ly', e.clientY + 'px');
+    const dx = (e.clientX / innerWidth - .5), dy = (e.clientY / innerHeight - .5);
+    title.style.transform = 'translate(' + (dx * 8).toFixed(2) + 'px,' + (dy * 5).toFixed(2) + 'px)';
+    if (dx < -.15) title.style.fontStyle = 'italic'; else title.style.fontStyle = 'normal';
+  });
+  addEventListener('pointerdown', () => { play(); });
+  document.getElementById('replay').addEventListener('click', e => { e.stopPropagation(); play(); });
+  build(); play();
+})();
+</script>
+</body>
+</html>

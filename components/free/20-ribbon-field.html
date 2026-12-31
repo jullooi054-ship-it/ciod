@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>绦带 · 点阵光带 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#05070a;color:#eef4ef;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 46%, transparent 54%, rgba(2,4,7,.72) 100%),
+               linear-gradient(180deg, rgba(3,5,8,.55) 0%, transparent 20%, transparent 78%, rgba(3,5,8,.68) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(240,196,138,.66);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#eef4ef}
+  h1 em{font-style:normal;color:#f0c48a;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,244,239,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,244,239,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(240,196,138,.8)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(238,244,239,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(240,196,138,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta .long{display:none}.hint{bottom:74px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 01 · NO.20</div>
+  <h1>绦带<em> · </em>点阵光带</h1>
+  <div class="sub">Filament Lattice — Fragment Shader</div>
+</header>
+<div class="hint"><i></i>移动指针牵引光带 · 点击激起一束涟漪</div>
+<div class="meta"><div><b>WEBGL</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL SDF RIBBON SHADER · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const gl = cv.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+  if (!gl) { document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:0;display:grid;place-items:center;color:#888">当前环境不支持 WebGL</p>'); return; }
+  const VS = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+  const FS = `
+  precision highp float;
+  uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse; uniform float uPulse; uniform float uPulseT;
+  const float PI = 3.14159265;
+  // 一条绦带的中心高度：主波 + 细波，沿 x 流动
+  float ribbon(float x, float k, float t){
+    float off = (k - 1.0) * 0.235;
+    float y = off
+      + 0.155 * sin(x * 1.55 + t * 0.55 + k * 1.9)
+      + 0.055 * sin(x * 3.1 - t * 0.85 + k * 2.7)
+      + 0.030 * sin(x * 6.4 + t * 1.3 + k);
+    return y;
+  }
+  // 返回 (强度, 带内归一化横向位置)
+  vec2 field(vec2 p, float t, vec2 m){
+    float best = 0.0, u = 0.0;
+    float md = length(p - m);
+    float pull = 0.16 * exp(-md * md * 9.0);
+    for (int i = 0; i < 3; i++){
+      float k = float(i);
+      float y = ribbon(p.x, k, t);
+      float dy = p.y - (y - pull * (0.55 + 0.25 * k));
+      float w = 0.052 + 0.018 * sin(p.x * 0.9 + k * 2.0 + t * 0.3) + 0.012 * k;
+      float v = max(0.0, 1.0 - abs(dy) / w);
+      // 指针附近整体提亮
+      v *= 0.72 + 0.5 * exp(-md * md * 7.0);
+      if (v > best){ best = v; u = dy / w; }
+    }
+    // 点击涟漪：横向扩散的波前沿绦带传播
+    if (uPulse > 0.001){
+      float r = length(p - m);
+      float front = r - uPulseT * 0.95;
+      float band = exp(-front * front * 120.0);
+      best = max(best, band * uPulse * 0.95);
+      u = mix(u, sign(front), step(0.002, band));
+    }
+    return vec2(best, u);
+  }
+  void main(){
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+    vec2 m = (uMouse - 0.5 * uRes) / uRes.y;
+    float t = uTime;
+    // 斜向基线，避免水平呆板
+    float ang = -0.2;
+    vec2 q = vec2(uv.x * cos(ang) - uv.y * sin(ang), uv.x * sin(ang) + uv.y * cos(ang));
+    // 点阵：以屏幕像素等距铺开，中心点采样场
+    float grid = 66.0;
+    vec2 g = q * grid;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    vec2 c = (id + 0.5) / grid;
+    vec2 fv = field(c, t, m);
+    float v = fv.x;
+    float d = length(f);
+    // 点半径随强度变化；用像素尺度抗锯齿
+    float rad = (0.10 + 0.34 * pow(v, 0.8));
+    float aa = 1.6 / uRes.y * grid;
+    float dot_ = smoothstep(rad + aa, rad - aa, d);
+    // 点内高光：中心更亮，像微型发光珠
+    float core = smoothstep(rad * 0.55, 0.0, d);
+    // 颜色：深青底 → 雾青 → 月白；带顶/指针处掺少量暖铜
+    vec3 cLow  = vec3(0.10, 0.40, 0.42);
+    vec3 cMid  = vec3(0.48, 0.84, 0.78);
+    vec3 cHigh = vec3(0.92, 0.96, 0.92);
+    vec3 col = mix(cLow, cMid, smoothstep(0.15, 0.7, v));
+    col = mix(col, cHigh, smoothstep(0.72, 1.0, v) * 0.85);
+    float warmMask = smoothstep(0.985, 0.86, v) * (0.35 + 0.65 * smoothstep(0.88, 1.0, core)) * (0.55 + 0.45 * exp(-length(c - m) * 5.0));
+    col = mix(col, vec3(0.94, 0.77, 0.54), warmMask * 0.55);
+    // 背景：极暗的蓝黑 + 沿带方向的柔光底
+    vec3 bg = vec3(0.019, 0.027, 0.039);
+    bg += vec3(0.03, 0.075, 0.075) * pow(v, 2.0) * 0.55;
+    // 极细的底网格微光（让空区不空）
+    float gx = smoothstep(0.034, 0.0, abs(f.x)), gy = smoothstep(0.034, 0.0, abs(f.y));
+    bg += vec3(0.05, 0.10, 0.105) * max(gx, gy) * 0.12;
+    vec3 outC = bg + col * dot_ * (0.55 + 0.65 * core) * (0.35 + 0.65 * v);
+    // 涟漪白线
+    if (uPulse > 0.001){
+      float r = length(q - m);
+      float front = r - uPulseT * 0.95;
+      float ring = exp(-front * front * 900.0) * uPulse * 0.5;
+      outC += vec3(0.75, 0.95, 0.9) * ring;
+    }
+    // 颗粒与暗角
+    float vig = smoothstep(1.25, 0.35, length(uv));
+    outC *= 0.72 + 0.28 * vig;
+    gl_FragColor = vec4(outC, 1.0);
+  }`;
+  function sh(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  ['uRes', 'uTime', 'uMouse', 'uPulse', 'uPulseT'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  let W = 1, H = 1, DPR = 1;
+  const mouse = { x: innerWidth / 2, y: innerHeight / 2, tx: innerWidth / 2, ty: innerHeight / 2 };
+  let pulse = 0, pulseT = 0;
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 1.75);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    gl.viewport(0, 0, cv.width, cv.height);
+  }
+  addEventListener('resize', resize, { passive: true }); resize();
+  addEventListener('pointermove', e => { mouse.tx = e.clientX; mouse.ty = e.clientY; }, { passive: true });
+  addEventListener('pointerdown', e => {
+    mouse.tx = mouse.x = e.clientX; mouse.ty = mouse.y = e.clientY;
+    pulse = 1; pulseT = 0;
+  });
+  let last = performance.now(), t = 0;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (!reduce) t += dt * 0.85;
+    mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 6);
+    mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 6);
+    if (pulse > 0) { pulseT += dt; pulse = Math.max(0, 1 - pulseT / 1.9); }
+    gl.uniform2f(U.uRes, cv.width, cv.height);
+    gl.uniform1f(U.uTime, t);
+    gl.uniform2f(U.uMouse, mouse.x * DPR, (H - mouse.y) * DPR); // GL y 轴向上
+    gl.uniform1f(U.uPulse, pulse);
+    gl.uniform1f(U.uPulseT, pulseT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

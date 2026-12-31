@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>字环 · 涡流 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0c0c0d;color:#e9e4d8;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","Inter","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(620px 280px at 0% 0%, rgba(7,7,8,.82), rgba(7,7,8,0) 72%),
+               radial-gradient(120% 100% at 50% 50%, transparent 58%, rgba(6,6,7,.66) 100%),
+               linear-gradient(180deg, rgba(7,7,8,.82) 0%, rgba(7,7,8,.30) 20%, transparent 34%, transparent 78%, rgba(7,7,8,.78) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.32em;color:rgba(214,205,186,.50);text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  h1{margin-top:12px;font-size:clamp(28px,4vw,52px);font-weight:300;letter-spacing:.04em;line-height:1;color:#efeae0}
+  h1 em{font-style:normal;color:#c9a878;font-weight:200}
+  .sub{margin-top:12px;font-size:11px;letter-spacing:.24em;color:rgba(233,228,216,.42);text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.22em;color:rgba(233,228,216,.34);line-height:1.9;pointer-events:none;text-transform:uppercase;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .meta b{font-weight:500;color:rgba(201,168,120,.72)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.20em;
+    color:rgba(233,228,216,.34);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(201,168,120,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:9px;letter-spacing:.16em}.meta{display:none}.hint{bottom:24px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 02 · NO.21</div>
+  <h1>字环<em> · </em>涡流</h1>
+  <div class="sub">Orbital Type — Rings of Mono Glyphs · Canvas 2D</div>
+</header>
+<div class="hint"><i></i>指针靠近：字环化尘 · 点击：把浮尘吸成一点</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div class="long">ORBITAL TYPE STUDY · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const MONO = 'ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace';
+  // 自写英文短语：字环上按序排字，像铅字环一样读得出句子
+  const PHRASE = 'ORBITAL TYPE · EVERY LETTER KEEPS ITS PLACE · READ THE RING · INK IN SLOW MOTION · ';
+  const INK = '226,221,208';      // 暖纸白（照复刻站暖灰墨色，不用霓虹青）
+  const INK_DIM = '196,190,176';
+  let W = 1, H = 1, DPR = 1, cx = 0, cy = 0;
+  let rings = [], strays = [], dust = [];
+  const ptr = { x: 0, y: 0, tx: 0, ty: 0, inside: false };
+  let dissolve = 0;                  // 指针靠近时字环被“擦开/化尘”的程度
+  let suction = { x: 0, y: 0, start: -9, until: -9 };
+  let layer, lctx;
+  let lastSpawn = 0, lastAmbient = 0;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function mulberry(seed) {
+    return () => {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildRings() {
+    const rand = mulberry(21 * 17 + 5);
+    const maxR = Math.hypot(Math.max(W * .55, W * .48), Math.max(H * .52, H * .5)) + 40;
+    rings = [];
+    let radius = Math.max(24, Math.min(W, H) * 0.052);
+    let k = 0;
+    while (radius < maxR && k < 64) {
+      const sparse = k % 3 === 2;
+      const fontSize = clamp(7 + radius * 0.013, 7, 13.5);
+      const alpha = clamp(0.32 + radius / maxR, 0.34, 0.78) * (sparse ? 0.70 : 1) * 0.90;
+      const speed = (0.05 + 40 / (radius + 60)) * 0.36 * (rand() < .5 ? 1 : -1);
+      const spacing = sparse ? 2.4 + rand() * 1.2 : 1.04 + rand() * 0.14;
+      const size = Math.ceil((radius + fontSize * 2) * 2);
+      const bmp = document.createElement('canvas');
+      const bctx = bmp.getContext('2d');
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      bmp.width = bmp.height = Math.ceil(size * dpr);
+      bctx.scale(dpr, dpr);
+      bctx.translate(size / 2, size / 2);
+      bctx.font = `${fontSize.toFixed(2)}px ${MONO}`;
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      bctx.fillStyle = `rgba(${INK},${alpha.toFixed(3)})`;
+      const step = fontSize * 0.64 * spacing / radius;      // 字距以“字宽”计：密环 1.04–1.18 倍，疏环 2.4–3.6 倍
+      const count = Math.max(4, Math.floor(TAU / step));
+      const actual = TAU / count;
+      for (let i = 0; i < count; i++) {
+        const ang = i * actual;
+        const ch = PHRASE[i % PHRASE.length];
+        if (ch === ' ') continue;
+        bctx.save();
+        bctx.translate(Math.cos(ang) * radius, Math.sin(ang) * radius);
+        bctx.rotate(ang + Math.PI / 2);                      // 字头朝外，沿环切线方向排
+        bctx.fillText(ch, 0, 0);
+        bctx.restore();
+      }
+      rings.push({ radius, alpha, speed, offset: rand() * TAU, wobble: rand() * TAU, bmp, size, fontSize, count });
+      radius *= Math.max(1.085, 1.085 + rand() * 0.03);
+      k++;
+    }
+    strays = [];
+    for (let i = 0; i < 30; i++) {
+      strays.push({
+        radius: 26 + rand() * (maxR - 52), angle: rand() * TAU,
+        speed: (rand() - .5) * 0.05, ch: PHRASE[(rand() * PHRASE.length) | 0],
+        alpha: 0.16 + rand() * 0.26, fontSize: 8 + rand() * 5
+      });
+    }
+  }
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    layer = document.createElement('canvas');
+    layer.width = cv.width; layer.height = cv.height;
+    lctx = layer.getContext('2d');
+    lctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cx = W * 0.52; cy = H * 0.495;
+    buildRings();                                            // F1：先有尺寸再建字环
+    ptr.x = ptr.tx = cx; ptr.y = ptr.ty = cy;
+  }
+  addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 150); }, { passive: true });
+  addEventListener('pointermove', e => { ptr.tx = e.clientX; ptr.ty = e.clientY; ptr.inside = true; }, { passive: true });
+  addEventListener('pointerleave', () => { ptr.inside = false; });
+  addEventListener('pointerdown', e => {
+    ptr.tx = ptr.x = e.clientX; ptr.ty = ptr.y = e.clientY; ptr.inside = true;
+    suction = { x: e.clientX, y: e.clientY, start: performance.now(), until: performance.now() + 950 };
+  });
+
+  // 从指针周围字环上剥离尘埃：每粒带原位置的方向速度 + 一点切向旋转
+  function spawnDust(now) {
+    if (reduce || now < suction.until || !ptr.inside || dissolve < 0.06) return;
+    if (now - lastSpawn < 90) return;
+    lastSpawn = now;
+    const R = clamp(Math.min(W, H) * 0.15, 60, 108);
+    let made = 0;
+    for (let tries = 0; tries < 22 && made < 9; tries++) {
+      const rg = rings[(Math.random() * rings.length) | 0];
+      const ang = Math.random() * TAU;
+      const x = cx + Math.cos(ang) * rg.radius, y = cy + Math.sin(ang) * rg.radius;
+      const dx = x - ptr.x, dy = y - ptr.y, d = Math.hypot(dx, dy);
+      if (d > R || d < R * 0.2) continue;
+      const burst = 0.35 + Math.random() * 1.15;
+      const tang = (Math.random() - .5) * 1.3;
+      dust.push({
+        x, y, vx: dx / d * burst - dy / d * tang, vy: dy / d * burst + dx / d * tang - 0.1,
+        size: 0.6 + Math.random() * 1.2, life: 420 + Math.random() * 360, max: 780,
+        ph: Math.random() * TAU, spin: Math.random() < .5 ? 1 : -1, sucked: false,
+        col: Math.random() < .18 ? '201,168,120' : INK
+      });
+      made++;
+    }
+    // 背景缓慢飘出的浮尘：让慢的时候画面仍活着
+    if (now - lastAmbient > 190) {
+      lastAmbient = now;
+      for (let i = 0; i < 4; i++) {
+        const ang = Math.random() * TAU, rg = rings[(Math.random() * rings.length) | 0];
+        dust.push({
+          x: cx + Math.cos(ang) * rg.radius, y: cy + Math.sin(ang) * rg.radius,
+          vx: 0.10 + Math.random() * 0.45, vy: (Math.random() - .5) * 0.35,
+          size: 0.5 + Math.random() * 0.9, life: 560 + Math.random() * 320, max: 880,
+          ph: Math.random() * TAU, spin: Math.random() < .5 ? 1 : -1, sucked: false, col: INK
+        });
+      }
+    }
+    if (dust.length > 260) dust.splice(0, dust.length - 260);
+  }
+
+  let last = performance.now(), t = 0;
+  function frame(now) {
+    const dt = Math.min(50, now - last); last = now;
+    t += reduce ? 0 : dt;
+    const step = clamp(dt / 16.67, 0.25, 3);
+    ptr.x += (ptr.tx - ptr.x) * Math.min(1, step * 0.22);
+    ptr.y += (ptr.ty - ptr.y) * Math.min(1, step * 0.22);
+    const suctionActive = now < suction.until;
+    dissolve += ((ptr.inside && !reduce ? 1 : 0) - dissolve) * Math.min(1, step * 0.14);
+
+    // 底色：近黑中性灰（复刻站文字件的 #101012–#19191b 基调，不是蓝黑）
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.72);
+    bg.addColorStop(0, '#19191b'); bg.addColorStop(.55, '#111113'); bg.addColorStop(1, '#0a0a0b');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // 导轨虚线圆
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = `rgba(${INK_DIM},0.075)`;
+    ctx.lineWidth = 1; ctx.setLineDash([1, 5]);
+    for (const rg of rings) { ctx.beginPath(); ctx.arc(0, 0, rg.radius * 1.105, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+
+    // 字环层（离屏）→ 画完再按需“擦”出指针处的空洞
+    lctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    lctx.clearRect(0, 0, W, H);
+    lctx.save();
+    lctx.translate(cx, cy);
+    const sec = t / 1000;
+    for (const rg of rings) {
+      lctx.save();
+      lctx.rotate(rg.offset + sec * rg.speed + Math.sin(sec * 0.11 + rg.wobble) * 0.02);
+      lctx.drawImage(rg.bmp, -rg.size / 2, -rg.size / 2, rg.size, rg.size);
+      lctx.restore();
+    }
+    lctx.textAlign = 'center'; lctx.textBaseline = 'middle';
+    for (const s of strays) {
+      const ang = s.angle + sec * s.speed;
+      lctx.font = `${s.fontSize.toFixed(1)}px ${MONO}`;
+      lctx.fillStyle = `rgba(${INK_DIM},${s.alpha.toFixed(3)})`;
+      lctx.save();
+      lctx.translate(Math.cos(ang) * s.radius, Math.sin(ang) * s.radius);
+      lctx.rotate(ang + Math.PI / 2);
+      lctx.fillText(s.ch, 0, 0);
+      lctx.restore();
+    }
+    lctx.restore();
+    if (dissolve > 0.01) {
+      const R = clamp(Math.min(W, H) * 0.15, 60, 108);
+      lctx.save();
+      lctx.globalCompositeOperation = 'destination-out';
+      const g = lctx.createRadialGradient(ptr.x, ptr.y, R * 0.25, ptr.x, ptr.y, R);
+      g.addColorStop(0, `rgba(0,0,0,${(0.96 * dissolve).toFixed(3)})`);
+      g.addColorStop(.55, `rgba(0,0,0,${(0.62 * dissolve).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      lctx.fillStyle = g;
+      lctx.beginPath(); lctx.arc(ptr.x, ptr.y, R, 0, TAU); lctx.fill();
+      lctx.restore();
+    }
+    ctx.drawImage(layer, 0, 0, W, H);
+
+    // 浮尘：指针处的字被“化”成小方点；点击被吸向一点
+    spawnDust(now);
+    const alive = [];
+    for (const p of dust) {
+      p.life -= dt;
+      if (p.life <= 0 || (p.sucked && !suctionActive)) continue;
+      let sinkD = Infinity;
+      if (suctionActive && p.sucked) {
+        const dx = suction.x - p.x, dy = suction.y - p.y;
+        sinkD = Math.hypot(dx, dy);
+        if (sinkD < 5) continue;
+        const target = clamp(sinkD * 0.080, 3.0, 26);
+        const pull = 1 - Math.pow(0.74, step);
+        p.vx += (dx / sinkD * target - p.vx) * pull;
+        p.vy += (dy / sinkD * target - p.vy) * pull;
+      } else {
+        const swirl = Math.sin(t * 0.0024 + p.ph) * 0.020 * p.spin;
+        p.vx += (Math.cos(p.ph + t * 0.0017) * 0.014 * step) - swirl * p.vy;
+        p.vy += 0.016 * step + swirl * p.vx;
+        p.vx *= Math.pow(0.985, step); p.vy *= Math.pow(0.988, step);
+      }
+      p.x += p.vx * step; p.y += p.vy * step;
+      const fade = suctionActive && p.sucked ? clamp(sinkD / 40, 0.15, 1) : 1;
+      const al = clamp(p.life / Math.min(p.max, 820), 0, 1) * fade;
+      ctx.fillStyle = `rgba(${p.col},${(al * 0.72).toFixed(3)})`;
+      const sz = p.size * (0.5 + al * 0.5);
+      ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+      alive.push(p);
+    }
+    dust = alive;
+
+    // 点击“吸墨”反馈：小环 5→27px + 2px 墨点（幅度极小，不刺眼）
+    if (suctionActive) {
+      const pr = clamp((now - suction.start) / (suction.until - suction.start), 0, 1);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${INK},${((1 - pr) * 0.34).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(suction.x, suction.y, 5 + pr * 22, 0, TAU); ctx.stroke();
+      ctx.fillStyle = `rgba(236,230,214,${((1 - pr) * 0.62).toFixed(3)})`;
+      ctx.fillRect(suction.x - 1, suction.y - 1, 2, 2);
+      ctx.restore();
+      for (const p of dust) {
+        if (!p.sucked) {
+          const d = Math.hypot(p.x - suction.x, p.y - suction.y);
+          if (d < Math.min(W, H) * 0.34) p.sucked = true;
+        }
+      }
+    }
+
+    // 指针处的暖铜小墨点（“读字”的落点）
+    ctx.fillStyle = `rgba(201,168,120,${(0.45 + 0.25 * Math.sin(t * 0.004)).toFixed(3)})`;
+    ctx.fillRect(ptr.x - 1, ptr.y - 1, 2, 2);
+    requestAnimationFrame(frame);
+  }
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

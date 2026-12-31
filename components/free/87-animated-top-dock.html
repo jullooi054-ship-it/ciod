@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>顶部停靠栏 · 四款 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#090807;color:#f2f0e8;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .bg{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(46% 40% at 20% 18%, rgba(206,152,96,.12), transparent 72%),radial-gradient(40% 36% at 82% 84%, rgba(136,86,58,.10), transparent 72%),#090807}
+  .veil{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(125% 100% at 50% 50%, transparent 48%, rgba(4,4,4,.68) 100%),linear-gradient(180deg, rgba(5,5,5,.66) 0%, transparent 22%, transparent 80%, rgba(5,5,5,.72) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,40px);z-index:4;pointer-events:none}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,166,112,.8);text-transform:uppercase}
+  h1{margin-top:10px;font-size:clamp(28px,4vw,50px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f2efe2}
+  h1 em{font-style:normal;color:rgb(214,166,112);font-weight:200}
+  .sub{margin-top:10px;font-size:11px;letter-spacing:.24em;color:rgba(242,240,232,.44);text-transform:uppercase}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:4;text-align:right;pointer-events:none;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.42);text-transform:uppercase}
+  .read b{color:rgba(214,166,112,.94);font-weight:500}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,36px);z-index:4;font-size:10px;letter-spacing:.22em;color:rgba(242,240,232,.46);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,166,112,.75);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,36px);z-index:4;text-align:right;font-size:10px;letter-spacing:.24em;color:rgba(242,240,232,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,166,112,.86)}
+  main{position:relative;z-index:3;height:100%;display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,2.5vh,22px);width:min(92vw,560px);margin:0 auto;padding:clamp(118px,17vh,160px) 0 clamp(70px,9vh,92px)}
+  .dock-row{display:flex;flex-direction:column;gap:7px}
+  .cap{display:flex;justify-content:space-between;align-items:center;font-size:9px;letter-spacing:.24em;color:rgba(242,240,232,.38);padding:0 8px;text-transform:uppercase}
+  .cap b{color:rgba(214,166,112,.72);font-weight:500}
+  .dock{position:relative;display:flex;align-items:center;justify-content:center;gap:4px;height:60px;padding:0 12px;width:100%}
+  .item{position:relative;width:44px;height:44px;border:0;border-radius:12px;background:none;color:rgba(242,239,230,.62);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:transform .36s cubic-bezier(.16,1,.3,1),background .3s,color .3s;outline:none;-webkit-tap-highlight-color:transparent}
+  .item svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .item:hover{transform:translateY(-4px) scale(1.12);color:#fff}
+  .item:active{transform:translateY(-1px) scale(.94)}
+  .item.on{color:#f6e6cf}
+  .item .dot{position:absolute;bottom:-7px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:rgb(214,166,112);opacity:0;transform:scale(.3);transition:opacity .3s,transform .35s cubic-bezier(.16,1,.3,1)}
+  .item.on .dot{opacity:1;transform:scale(1)}
+  /* 01 黑貂 */
+  .d-sable{background:linear-gradient(180deg,#242220 0%,#151413 48%,#0c0b0b 100%);border-radius:22px;border:1px solid rgba(255,246,232,.10);box-shadow:0 18px 36px rgba(0,0,0,.50), inset 0 1px 0 rgba(255,246,232,.18), inset 0 -12px 22px rgba(0,0,0,.35)}
+  .d-sable .item.on{background:linear-gradient(180deg,rgba(255,246,232,.14),rgba(255,246,232,.04));box-shadow:inset 0 1px 0 rgba(255,246,232,.22), 0 6px 12px rgba(0,0,0,.35)}
+  .d-sable .item:hover{background:rgba(255,246,232,.08)}
+  /* 02 指令栏 */
+  .d-command{height:56px;border-radius:14px;background:linear-gradient(180deg,#211e19,#13110e);border:1px solid rgba(214,166,112,.26);box-shadow:0 14px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,246,232,.12);gap:8px;padding:0 10px}
+  .d-command .brand-dot{width:26px;height:26px;border-radius:8px;border:1px solid rgba(214,166,112,.6);display:inline-flex;align-items:center;justify-content:center;color:rgb(214,166,112);font-size:11px;flex-shrink:0;margin-right:2px;background:rgba(214,166,112,.08)}
+  .d-command .cmd{flex:1;height:36px;border-radius:10px;background:rgba(0,0,0,.34);border:1px solid rgba(255,244,226,.08);display:flex;align-items:center;padding:0 12px;justify-content:space-between;font-size:11px;letter-spacing:.05em;color:rgba(242,238,228,.40);min-width:0;transition:border-color .3s,background .3s}
+  .d-command .cmd:hover{border-color:rgba(214,166,112,.42);background:rgba(0,0,0,.46)}
+  .d-command .cmd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .d-command kbd{font-family:ui-monospace,Menlo,monospace;font-size:9px;letter-spacing:.06em;color:rgba(214,166,112,.8);border:1px solid rgba(214,166,112,.34);border-radius:5px;padding:2px 6px;background:rgba(214,166,112,.07);flex-shrink:0;margin-left:8px}
+  .d-command .item{width:36px;height:36px;border-radius:9px}
+  .d-command .item.on{background:rgba(214,166,112,.14);color:rgb(214,166,112)}
+  .d-command .item .dot{bottom:-4px}
+  /* 03 像素终端 */
+  .d-pixel{height:58px;border-radius:4px;background:#0b0b09;border:1px solid rgba(214,166,112,.36);box-shadow:0 14px 28px rgba(0,0,0,.5), inset 0 0 0 3px #0b0b09, inset 0 0 0 4px rgba(214,166,112,.12);padding:0 8px;gap:2px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .d-pixel::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(0deg,rgba(214,166,112,.045) 0 1px,transparent 1px 3px);border-radius:4px}
+  .d-pixel .item{width:44px;height:44px;border-radius:2px;color:rgba(214,166,112,.64);font-family:ui-monospace,Menlo,monospace;font-size:11px;letter-spacing:0;font-weight:700;flex-direction:column;gap:1px}
+  .d-pixel .item:hover{color:#1a130c;background:rgb(214,166,112);transform:translateY(-3px) scale(1.06)}
+  .d-pixel .item.on{color:#1a130c;background:rgba(214,166,112,.86);box-shadow:0 0 0 2px #0b0b09,0 0 0 3px rgba(214,166,112,.45)}
+  .d-pixel .item .dot{bottom:3px;background:#0b0b09}
+  .d-pixel .item.on .dot{background:#1a130c}
+  .d-pixel .item span.gl{font-size:13px;display:block;line-height:1}
+  .d-pixel .item small{display:block;font-size:7px;font-weight:500;letter-spacing:.5px;line-height:1;margin-top:0;opacity:.8;white-space:nowrap}
+  /* 04 液态玻璃 */
+  .d-stage{position:relative;border-radius:24px;padding:8px;overflow:hidden;isolation:isolate}
+  .d-stage::before{content:"";position:absolute;inset:-30px -10px;z-index:-1;background:
+    radial-gradient(30% 80% at 18% 40%, rgba(236,188,124,.66), transparent 72%),
+    radial-gradient(26% 74% at 46% 70%, rgba(176,104,76,.52), transparent 72%),
+    radial-gradient(28% 80% at 76% 30%, rgba(226,196,140,.50), transparent 72%),
+    radial-gradient(22% 60% at 92% 74%, rgba(118,110,86,.44), transparent 72%);
+    filter:blur(16px);transform:translateZ(0)}
+  .d-glass{height:58px;border-radius:999px;border:1px solid rgba(255,246,232,.34);
+    background:linear-gradient(180deg,rgba(255,246,232,.16),rgba(255,246,232,.05));
+    -webkit-backdrop-filter:blur(16px) saturate(1.25);backdrop-filter:blur(16px) saturate(1.25);
+    box-shadow:0 18px 34px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,250,240,.56), inset 0 -12px 22px rgba(0,0,0,.18)}
+  .d-glass::before{content:"";position:absolute;left:10%;right:10%;top:4px;height:32%;border-radius:999px;background:linear-gradient(180deg,rgba(255,250,238,.30),rgba(255,250,238,0));filter:blur(1.5px);pointer-events:none}
+  .d-glass .item{border-radius:50%;color:rgba(250,244,232,.76)}
+  .d-glass .item:hover{background:rgba(255,246,232,.16);box-shadow:0 6px 14px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,250,238,.4)}
+  .d-glass .item.on{background:rgba(255,246,232,.24);color:#fff;box-shadow:0 0 0 1px rgba(255,250,238,.34), 0 8px 16px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,250,238,.55)}
+  .d-glass .item .dot{bottom:-6px;box-shadow:0 0 8px rgba(214,166,112,.8)}
+  @media (max-width:640px){.sub{display:none}.read,.meta,.hint{display:none}h1{font-size:28px;margin-top:8px}header{top:18px;left:20px}main{width:92vw;padding:92px 0 18px;gap:10px;justify-content:center}.cap{font-size:8px;padding:0 6px}.dock{height:54px;padding:0 6px}.item{width:40px;height:40px}.item svg{width:18px;height:18px}.d-command{height:50px;gap:5px;padding:0 7px}.d-command .cmd{height:32px;padding:0 8px;font-size:10px}.d-command .item{width:32px;height:32px}.d-pixel{height:52px;padding:0 4px}.d-pixel .item{width:46px;height:42px}.d-stage{padding:5px}.d-glass{height:52px}.dock-row{gap:5px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="veil"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 14 9.6l6.2 2.4L14 14.4 12 20.5 10 14.4 3.8 12 10 9.6z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.4"/><path d="M5 20c.6-3.8 3.4-5.6 7-5.6s6.4 1.8 7 5.6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.8v2.4M12 17.8v2.4M3.8 12h2.4M17.8 12h2.4M6.2 6.2l1.7 1.7M16.1 16.1l1.7 1.7M17.8 6.2l-1.7 1.7M7.9 16.1l-1.7 1.7"/></symbol>
+</svg>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 06 · NO.87</div>
+  <h1>顶部停靠栏<em> · </em>四款</h1>
+  <div class="sub">Animated Top Dock — Sable, Command, Pixel, Liquid Glass</div>
+</header>
+<div class="read">DOCK <b id="dk">01</b> · ACTIVE <b id="ac">HOME</b></div>
+<div class="hint"><i></i>悬停图标会放大浮起 · 点击选中，看下方小点落下</div>
+<div class="meta"><div><b>DOM · CSS · SVG</b> · 0 EXTERNAL ASSETS</div><div>TOP DOCK SET · 2026</div></div>
+<main id="main">
+  <div class="dock-row">
+    <div class="cap"><b>01 · 黑貂</b><span>SABLE / SOFT DEPTH</span></div>
+    <div class="dock d-sable" data-name="黑貂">
+      <button class="item on" data-label="HOME" aria-label="首页"><svg><use href="#i-home"/></svg><i class="dot"></i></button>
+      <button class="item" data-label="SEARCH" aria-label="搜索"><svg><use href="#i-search"/></svg><i class="dot"></i></button>
+      <button class="item" data-label="FILES" aria-label="文件"><svg><use href="#i-folder"/></svg><i class="dot"></i></button>
+      <button class="item" data-label="SPARK" aria-label="灵感"><svg><use href="#i-spark"/></svg><i class="dot"></i></button>
+      <button class="item" data-label="ALERTS" aria-label="提醒"><svg><use href="#i-bell"/></svg><i class="dot"></i></button>
+      <button class="item" data-label="PROFILE" aria-label="我的"><svg><use href="#i-user"/></svg><i class="dot"></i></button>
+    </div>
+  </div>
+  <div class="dock-row">
+    <div class="cap"><b>02 · 指令栏</b><span>COMMAND / ONE LINE</span></div>
+    <div class="dock d-command" data-name="指令栏">
+      <span class="brand-dot">◇</span>
+      <div class="cmd"><span>搜索命令，或输入“生成一件作品”</span><kbd>⌘ K</kbd></div>
+      <button class="item on" data-label="SEARCH" aria-label="搜索"><svg><use href="#i-search"/></svg><i class="dot"></i></button>
+      <button class="item" data-label="SPARK" aria-label="灵感"><svg><use href="#i-spark"/></svg><i class="dot"></i></button>
+      <button class="item" data-label="SETTINGS" aria-label="设置"><svg><use href="#i-gear"/></svg><i class="dot"></i></button>
+    </div>
+  </div>
+  <div class="dock-row">
+    <div class="cap"><b>03 · 像素终端</b><span>PIXEL / MONO GRID</span></div>
+    <div class="dock d-pixel" data-name="像素终端">
+      <button class="item on" data-label="HOME" aria-label="首页"><span class="gl">[~]</span><small>HOME</small><i class="dot"></i></button>
+      <button class="item" data-label="SEARCH" aria-label="搜索"><span class="gl">[?]</span><small>FIND</small><i class="dot"></i></button>
+      <button class="item" data-label="FILES" aria-label="文件"><span class="gl">[#]</span><small>FILE</small><i class="dot"></i></button>
+      <button class="item" data-label="SPARK" aria-label="灵感"><span class="gl">[*]</span><small>MAKE</small><i class="dot"></i></button>
+      <button class="item" data-label="ALERTS" aria-label="提醒"><span class="gl">[!]</span><small>PING</small><i class="dot"></i></button>
+    </div>
+  </div>
+  <div class="dock-row">
+    <div class="cap"><b>04 · 液态玻璃</b><span>LIQUID GLASS / WARM REFRACTION</span></div>
+    <div class="d-stage">
+      <div class="dock d-glass" data-name="液态玻璃">
+        <button class="item on" data-label="HOME" aria-label="首页"><svg><use href="#i-home"/></svg><i class="dot"></i></button>
+        <button class="item" data-label="SEARCH" aria-label="搜索"><svg><use href="#i-search"/></svg><i class="dot"></i></button>
+        <button class="item" data-label="FILES" aria-label="文件"><svg><use href="#i-folder"/></svg><i class="dot"></i></button>
+        <button class="item" data-label="SPARK" aria-label="灵感"><svg><use href="#i-spark"/></svg><i class="dot"></i></button>
+        <button class="item" data-label="ALERTS" aria-label="提醒"><svg><use href="#i-bell"/></svg><i class="dot"></i></button>
+        <button class="item" data-label="PROFILE" aria-label="我的"><svg><use href="#i-user"/></svg><i class="dot"></i></button>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const dk = document.getElementById('dk'), ac = document.getElementById('ac');
+  document.querySelectorAll('.dock').forEach((dock, di) => {
+    const items = [...dock.querySelectorAll('.item')];
+    items.forEach(item => {
+      item.addEventListener('click', () => {
+        items.forEach(x => x.classList.remove('on'));
+        item.classList.add('on');
+        dk.textContent = String(di + 1).padStart(2, '0');
+        ac.textContent = item.dataset.label;
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

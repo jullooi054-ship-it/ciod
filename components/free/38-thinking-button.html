@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>沉思 · 光轨钮 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0a0910;color:#e6e2ff;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 50%, rgba(4,3,7,.80) 100%),
+               linear-gradient(180deg, rgba(5,4,9,.72) 0%, transparent 24%, transparent 74%, rgba(5,4,9,.80) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(150,126,240,.85);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#efecff}
+  h1 em{font-style:normal;color:#9c84f0;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(230,226,255,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(230,226,255,.44);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(156,132,240,.7);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(230,226,255,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(150,126,240,.85)}
+  .read{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;
+    font-size:10px;letter-spacing:.24em;color:rgba(230,226,255,.42);text-transform:uppercase}
+  .read b{color:rgba(156,132,240,.95);font-weight:500}
+  @media (max-width:640px){.sub{font-size:10px;letter-spacing:.2em}.meta,.read{display:none}.hint{bottom:22px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 05 · NO.38</div>
+  <h1>沉思<em> · </em>光轨钮</h1>
+  <div class="sub">Thinking Button — Smoked Glass, Three Trail Dots on the Capsule Track · Canvas 2D</div>
+</header>
+<div class="read">STAGE <b id="st">01</b> / 03 · <b id="sn">THINKING</b></div>
+<div class="hint"><i></i>指针靠近光点会更快 · 点击推进一个思考阶段</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>THINK &amp; ORBIT · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 源件取样（038 Thinking Button）：底 #121118 / 紫 #4a25eb 降饱和为 #7c68f0 / 墨紫 #dedbfe / 亮 #f0efff
+  // 材质（Apple Liquid Glass 式烟熏紫玻璃，10 层）：
+  //   ① 软环境落影 + 贴地接触影 ② 玻璃体三段渐变 ③ 玻璃内紫雾呼吸 ④ 内折射（顶内亮/底内暗带）
+  //   ⑤ 顶弧面受光 ⑥ 指针镜面光 ⑦ Fresnel 亮环 ⑧ 发丝外缘 ⑨ 顶弧 catchlight ⑩ 弹簧按压
+  // 光轨：胶囊外轮廓轨道 5px，3 颗柔光拖尾点（预渲染柔光贴图，F31）
+  const INK = '230,226,255', ACC = '124,104,240', HI = '236,232,255';
+  const TAU = Math.PI * 2;
+  const STAGES = ['THINKING', 'REASONING', 'ANSWER'];
+  let W = 1, H = 1, DPR = 1, t0 = performance.now();
+  const P = { x: 0, y: 0, on: false }, rings = [];
+  const S = { hov: 0, press: 0, pressV: 0, stage: 0, boost: 0, phase: 0, stageT: 0 };
+  function makeSprite(rgb) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(.28, `rgba(${rgb},.62)`); g.addColorStop(.62, `rgba(${rgb},.18)`); g.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c;
+  }
+  const SPR = [makeSprite('244,240,255'), makeSprite('150,128,244'), makeSprite('96,76,204')];
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!P.x) { P.x = W * .5; P.y = H * .5; }
+  }
+  const geo = () => {
+    const narrow = W < 640;
+    const w = Math.min(W * (narrow ? .82 : .52), 450), h = narrow ? 96 : 110;
+    return { x: W * .5, y: H * (narrow ? .55 : .55), w, h };
+  };
+  function capsule(x, y, w, h) {
+    const r = h / 2;
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+    ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
+    ctx.closePath();
+  }
+  // 字距：优先用 Canvas letterSpacing（保留字形原生的字偶间距，SF 风格更顺），不支持再退回逐字排
+  function spaced(str, cx, y, sp, font, fill) {
+    ctx.save(); ctx.font = font; ctx.fillStyle = fill; ctx.textBaseline = 'middle';
+    if ('letterSpacing' in ctx) { ctx.letterSpacing = sp.toFixed(1) + 'px'; ctx.textAlign = 'center'; ctx.fillText(str, cx + sp * .5, y); ctx.restore(); return; }
+    ctx.textAlign = 'left';
+    let tw = 0; for (const c of str) tw += ctx.measureText(c).width + sp;
+    let x = cx - tw / 2 + sp / 2;
+    for (const c of str) { ctx.fillText(c, x, y); x += ctx.measureText(c).width + sp; }
+    ctx.restore();
+  }
+  // ---- Apple 级玻璃胶囊外壳（不含内容）----
+  function drawGlass(g, o) {
+    const { x: cx, y: cy, w, h } = g, bx = cx - w / 2, by = cy - h / 2;
+    // ① 落地影：软环境影（椭圆压缩）+ 贴地接触影
+    const ry = h * .30;
+    const amb = ctx.createRadialGradient(cx, by + h + h * .16, 0, cx, by + h + h * .16, w * .60);
+    amb.addColorStop(0, `rgba(0,0,0,${(.60 - S.press * .22).toFixed(3)})`); amb.addColorStop(.5, 'rgba(0,0,0,.26)'); amb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save(); ctx.translate(cx, by + h + h * .16); ctx.scale(1, ry / (w * .60)); ctx.translate(-cx, -(by + h + h * .16));
+    ctx.fillStyle = amb; ctx.beginPath(); ctx.arc(cx, by + h + h * .16, w * .60, 0, TAU); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.80)'; ctx.shadowBlur = 9 + S.press * 8; ctx.shadowOffsetY = 4 + S.press * 3;
+    capsule(bx, by, w, h); ctx.fillStyle = o.bot; ctx.fill(); ctx.restore();
+    // ② 玻璃体：三段渐变
+    const body = ctx.createLinearGradient(0, by, 0, by + h);
+    body.addColorStop(0, o.top); body.addColorStop(.46, o.mid); body.addColorStop(1, o.bot);
+    capsule(bx, by, w, h); ctx.fillStyle = body; ctx.fill();
+    // ③ 玻璃内内容
+    ctx.save(); capsule(bx, by, w, h); ctx.clip();
+    if (o.content) o.content(bx, by, w, h);
+    // ④ 内折射：顶内亮 / 底内暗
+    const inn = ctx.createLinearGradient(0, by, 0, by + h);
+    inn.addColorStop(0, `rgba(255,255,255,${(o.topLight ?? .07).toFixed(3)})`); inn.addColorStop(.20, 'rgba(255,255,255,0)');
+    inn.addColorStop(.70, 'rgba(0,0,0,0)'); inn.addColorStop(1, `rgba(0,0,0,${(o.bottomShade ?? .42).toFixed(3)})`);
+    ctx.fillStyle = inn; ctx.fillRect(bx, by, w, h);
+    // ⑤ 顶部弧面受光（椭圆柔光带）
+    const sk = (o.sheen ?? .16) + S.press * .09 + S.hov * .04;
+    ctx.save(); ctx.beginPath(); ctx.ellipse(cx, by + h * .04, w * .43, h * .36, 0, 0, TAU);
+    const sh2 = ctx.createLinearGradient(0, by - h * .1, 0, by + h * .42);
+    sh2.addColorStop(0, `rgba(255,255,255,${sk.toFixed(3)})`); sh2.addColorStop(.55, 'rgba(255,255,255,.035)'); sh2.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sh2; ctx.fill(); ctx.restore();
+    // ⑥ 指针镜面光（跟手，screen 提亮）
+    if (P.on) {
+      const lx = Math.max(bx + 18, Math.min(bx + w - 18, P.x)), ly = Math.max(by + 9, Math.min(by + h - 9, P.y));
+      const k = .09 + S.hov * .15 + S.press * .07;
+      ctx.save(); ctx.globalCompositeOperation = 'screen';
+      const gp = ctx.createRadialGradient(lx, ly, 0, lx, ly, w * .30);
+      gp.addColorStop(0, `rgba(246,242,255,${k.toFixed(3)})`); gp.addColorStop(.45, `rgba(238,234,255,${(k * .38).toFixed(3)})`); gp.addColorStop(1, 'rgba(238,234,255,0)');
+      ctx.fillStyle = gp; ctx.fillRect(bx, by, w, h); ctx.restore();
+    }
+    ctx.restore(); // clip end
+    // ⑦ Fresnel 亮环
+    const rim = ctx.createLinearGradient(0, by, 0, by + h);
+    const rk = Math.min(1, .50 + S.press * .30 + S.hov * .12);
+    rim.addColorStop(0, `rgba(255,255,255,${rk.toFixed(3)})`); rim.addColorStop(.15, 'rgba(255,255,255,.11)');
+    rim.addColorStop(.5, 'rgba(255,255,255,.03)'); rim.addColorStop(.86, 'rgba(255,255,255,.07)');
+    rim.addColorStop(1, `rgba(${o.rimBot ?? '255,255,255'},.42)`);
+    capsule(bx + 1.6, by + 1.6, w - 3.2, h - 3.2); ctx.strokeStyle = rim; ctx.lineWidth = 1.8; ctx.stroke();
+    // ⑧ 发丝外缘
+    const hair = ctx.createLinearGradient(0, by, 0, by + h);
+    hair.addColorStop(0, 'rgba(255,255,255,.32)'); hair.addColorStop(.5, 'rgba(255,255,255,.06)'); hair.addColorStop(1, 'rgba(255,255,255,.17)');
+    capsule(bx + .5, by + .5, w - 1, h - 1); ctx.strokeStyle = hair; ctx.lineWidth = 1; ctx.stroke();
+    // ⑨ 顶部内弧 catchlight（随指针横移）
+    const lx2 = cx + (P.on ? (P.x - cx) / w : 0) * w * .15;
+    ctx.save(); capsule(bx, by, w, h); ctx.clip();
+    ctx.beginPath(); ctx.rect(lx2 - w * .32, by, w * .64, h * .5); ctx.clip();
+    const cg = ctx.createLinearGradient(lx2 - w * .30, 0, lx2 + w * .30, 0);
+    cg.addColorStop(0, 'rgba(255,255,255,0)'); cg.addColorStop(.5, `rgba(255,255,255,${Math.min(1, .48 + S.press * .32).toFixed(3)})`); cg.addColorStop(1, 'rgba(255,255,255,0)');
+    capsule(bx + 2.8, by + 2.8, w - 5.6, h - 5.6); ctx.strokeStyle = cg; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.restore();
+  }
+  // 胶囊外轮廓上的参数点：u∈[0,1) 沿周界一圈（上边 → 右半圆 → 下边 → 左半圆）
+  function trackPoint(g, u, pad) {
+    const a = g.w / 2, b = g.h / 2 + pad, straight = g.w - g.h;
+    const per = 2 * straight + TAU * b;
+    let d = ((u % 1) + 1) % 1 * per;
+    const { x: cx, y: cy } = g;
+    if (d < straight) return { x: cx - straight / 2 + d, y: cy - b };
+    d -= straight;
+    if (d < Math.PI * b) { const th = -Math.PI / 2 + d / b; return { x: cx + straight / 2 + Math.cos(th) * b, y: cy + Math.sin(th) * b }; }
+    d -= Math.PI * b;
+    if (d < straight) return { x: cx + straight / 2 - d, y: cy + b };
+    d -= straight;
+    { const th = Math.PI / 2 + d / b; return { x: cx - straight / 2 + Math.cos(th) * b, y: cy + Math.sin(th) * b }; }
+  }
+  function frame(now) {
+    const t = reduce ? 2.2 : (now - t0) / 1000;
+    const g = geo(), { x: cx, y: cy, w, h } = g, bx = cx - w / 2, by = cy - h / 2;
+    // 底：暗紫黑
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .78);
+    bg.addColorStop(0, '#171523'); bg.addColorStop(.45, '#0d0c14'); bg.addColorStop(1, '#060509');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 状态
+    const inZone = P.on && Math.abs(P.x - cx) < w * .62 && Math.abs(P.y - cy) < h * 1.25;
+    S.hov += ((inZone ? 1 : 0) - S.hov) * .12;
+    S.boost = Math.max(0, S.boost - (reduce ? .03 : .016));
+    if (!reduce) { S.pressV += (-S.press * 260 - S.pressV * 20) / 60; S.press += S.pressV / 60; }
+    else S.press = 0;
+    if (!reduce) S.phase += (.052 + S.hov * .07 + S.boost * .28) / 60;
+    for (let i = rings.length - 1; i >= 0; i--) { rings[i].age += reduce ? .02 : 1 / 60; if (rings[i].age > .85) rings.splice(i, 1); }
+
+    // 弹簧缩放（hover 轻抬 +0.8%，按下压到 -3% 再回弹）
+    const sc = 1 + S.hov * .008 - S.press * .030;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+    drawGlass(g, {
+      top: '#292440', mid: '#171522', bot: '#0b0a13', sheen: .15, bottomShade: .34, rimBot: '212,198,255',
+      content: (bx, by, w, h) => {
+        // 玻璃内紫雾（随阶段/按压呼吸）
+        const glowA = .11 + .05 * Math.sin(t * 1.6) + S.boost * .14 + S.press * .10 + (S.stage === 2 ? .09 : 0);
+        const gl = ctx.createRadialGradient(cx - w * .06, cy - h * .14, 0, cx, cy, w * .44);
+        gl.addColorStop(0, `rgba(${ACC},${glowA.toFixed(3)})`); gl.addColorStop(.5, `rgba(${ACC},${(glowA * .35).toFixed(3)})`); gl.addColorStop(1, 'rgba(124,104,240,0)');
+        ctx.fillStyle = gl; ctx.fillRect(bx, by, w, h);
+      }
+    });
+    // 外轮廓轨道虚线（胶囊外 6px）
+    ctx.save(); ctx.beginPath();
+    for (let k = 0; k <= 140; k++) { const p = trackPoint(g, k / 140, 6); k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+    ctx.closePath(); ctx.setLineDash([1, 6]); ctx.strokeStyle = `rgba(${INK},.16)`; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+    // 三颗光点 + 拖尾（柔光贴图叠色，F31；screen 合成）
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let d = 0; d < 3; d++) {
+      const dir = d % 2 ? -1 : 1;
+      const u0 = S.phase * dir + d / 3;
+      for (let k = 12; k >= 0; k--) {
+        const u = u0 - dir * k * .0105;
+        const p = trackPoint(g, u, 6);
+        const fade = k === 0 ? 1 : Math.pow(1 - k / 13, 1.8) * .7;
+        const sp = k === 0 ? SPR[d === 0 ? 0 : 1] : SPR[2];
+        const sz = k === 0 ? 26 : 14 - k * .5;
+        ctx.globalAlpha = (k === 0 ? .95 : fade * .55) * (d === 2 && S.stage === 2 ? .55 : 1);
+        ctx.drawImage(sp, p.x - sz / 2, p.y - sz / 2, sz, sz);
+      }
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+    // 标签：SF 风格 600 字重 + 轻投影
+    const stage = STAGES[S.stage];
+    const fs = Math.max(11, Math.round(h * .19));
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.42)'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
+    spaced(stage, cx, cy - h * .11, fs * .13, `600 ${fs}px -apple-system, "SF Pro Display", "Segoe UI", Inter, sans-serif`, `rgba(${HI},.94)`);
+    ctx.restore();
+    // 阶段点 / ANSWER 小勾
+    const dotsY = cy + h * .15, gap = Math.max(9, h * .085);
+    if (S.stage === 2) {
+      const sx = cx - 7, sy = dotsY, k = Math.max(0, Math.min(1, (t - S.stageT) / .35));
+      ctx.beginPath(); ctx.moveTo(sx - 6, sy); ctx.lineTo(sx - 1, sy + 5 * k); if (k > .5) ctx.lineTo(sx + 9, sy - 6 * ((k - .5) / .5));
+      ctx.strokeStyle = `rgba(${HI},.90)`; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.stroke();
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const blink = .35 + .55 * Math.pow(.5 + .5 * Math.sin(t * 3.4 - i * .9), 2);
+        ctx.beginPath(); ctx.arc(cx + (i - 1) * gap, dotsY, 2.3, 0, TAU);
+        ctx.fillStyle = `rgba(${i === S.stage ? HI : INK},${(i === S.stage ? blink : .25).toFixed(3)})`; ctx.fill();
+      }
+    }
+    spaced('ORBIT 03 · LOOP 07', cx, cy + h * .30, Math.max(1.5, w * .018), `600 ${Math.max(7, Math.round(h * .060))}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`, `rgba(${INK},.30)`);
+    ctx.restore(); // scale end
+
+    // 点击：贴指针小环（≤ 44px，0.85s；贴主体不放大）
+    for (const r of rings) {
+      const k = r.age / .85, rad = 8 + k * 36;
+      ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, TAU);
+      ctx.strokeStyle = `rgba(${ACC},${((1 - k) * .60).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
+    }
+    document.getElementById('st').textContent = String(S.stage + 1).padStart(2, '0');
+    document.getElementById('sn').textContent = stage;
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    S.stage = (S.stage + 1) % 3; S.boost = 1; S.stageT = reduce ? 2.2 : (performance.now() - t0) / 1000;
+    if (!reduce) S.pressV += 14;
+    rings.push({ x: e.clientX, y: e.clientY, age: 0 }); if (rings.length > 3) rings.shift();
+    if (reduce) frame(performance.now());
+  });
+  addEventListener('resize', resize);
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

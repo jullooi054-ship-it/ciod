@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>织布四法 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#14120d;color:#efece4;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(120% 100% at 50% 50%, transparent 40%, rgba(9,8,5,.78) 100%),
+               linear-gradient(180deg, rgba(10,9,6,.84) 0%, transparent 26%, transparent 74%, rgba(10,9,6,.80) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,162,108,.70);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f1eee4}
+  h1 em{font-style:normal;color:#d6a26c;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,236,224,.50);text-transform:uppercase}
+  .weave{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;text-align:right;pointer-events:none;text-transform:uppercase}
+  .weave .k{font-size:10px;letter-spacing:.3em;color:rgba(238,236,224,.40)}
+  .weave .v{margin-top:8px;font-size:15px;letter-spacing:.18em;color:#e2c493;font-weight:400}
+  .tabs{position:fixed;left:50%;bottom:clamp(56px,8vh,84px);transform:translateX(-50%);display:flex;gap:8px;z-index:4;flex-wrap:wrap;justify-content:center;max-width:92vw}
+  .tabs button{padding:8px 14px;border-radius:999px;border:1px solid rgba(226,196,147,.26);background:rgba(20,18,13,.55);color:rgba(238,236,224,.66);
+    font:500 10px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:all .2s}
+  .tabs button:hover{border-color:rgba(226,196,147,.6);color:#f1eee4}
+  .tabs button.on{background:rgba(176,104,35,.30);border-color:rgba(226,196,147,.75);color:#f6ecd8}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(238,236,224,.44);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,162,108,.62);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,236,224,.40);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,162,108,.80)}
+  @media (max-width:700px){.meta{display:none}.hint{bottom:16px;display:none}.sub{font-size:10px;letter-spacing:.2em}.tabs{bottom:22px}.weave{display:none}h1{font-size:28px;letter-spacing:.06em}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 03 · NO.79</div>
+  <h1>织布四法<em> · </em>经纬之间</h1>
+  <div class="sub">Woven Cloth — Plain / Twill / Herringbone / Satin · Canvas 2D</div>
+</header>
+<div class="weave"><div class="k">WEAVE <span id="wi">01 / 04</span></div><div class="v" id="wn">PLAIN 平纹</div></div>
+<div class="tabs" id="tabs"></div>
+<div class="hint"><i></i>移动指针拨动布面 · 点击切换织法</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>WOVEN CLOTH · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const NAMES = [['PLAIN 平纹', 'PLAIN'], ['TWILL 斜纹', 'TWILL'], ['HERRINGBONE 人字', 'HERRINGBONE'], ['SATIN 缎纹', 'SATIN']];
+  // 源件取样：布底 #dfe8c4 / 经线 #7c4516 / 纬线 #b06823（暗场保持暖深底）
+  const WARP = { sh: '#33382a', dk: '#4b5139', mid: '#a3ad86', hi: '#dfe8c4', sp: '#f4f8e6' };
+  const WEFT = { sh: '#301a08', dk: '#5a3110', mid: '#96601f', hi: '#b06823', sp: '#e8ad62' };
+  let W = 1, H = 1, DPR = 1, weave = 0, P = { x: -9999, y: -9999, on: false }, ripples = [], t0 = performance.now();
+  const tabs = document.getElementById('tabs');
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  function onTop(c, r) {
+    switch (weave) {
+      case 0: return ((c + r) & 1) === 0;                 // 平纹
+      case 1: return ((c + r) % 4) < 2;                    // 2/2 斜纹
+      case 2: { const k = ((r % 8) + 8) % 8; const o = k < 4 ? k : 7 - k; return ((c + o) % 4) < 2; } // 人字
+      default: return ((c + r * 2) % 5) === 0;             // 5 枚缎纹
+    }
+  }
+
+  function buildTabs() {
+    tabs.innerHTML = '';
+    NAMES.forEach((n, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = '0' + (i + 1) + ' ' + n[1];
+      b.className = i === weave ? 'on' : '';
+      b.addEventListener('click', ev => { ev.stopPropagation(); setWeave(i); });
+      tabs.appendChild(b);
+    });
+    document.getElementById('wi').textContent = '0' + (weave + 1) + ' / 04';
+    document.getElementById('wn').textContent = NAMES[weave][0];
+  }
+  function setWeave(i) {
+    weave = (i + 4) % 4;
+    buildTabs();
+    const rect = cv.getBoundingClientRect();
+    ripples.push({ x: P.on ? P.x : rect.width / 2, y: P.on ? P.y : rect.height / 2, age: 0 });
+  }
+
+  function seg(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+
+  function draw(now) {
+    const t = reduce ? 4 : (now - t0) / 1000;
+    ctx.fillStyle = '#14120d'; ctx.fillRect(0, 0, W, H);
+    const cell = W < 700 ? 24 : 30;
+    const cols = Math.ceil(W / cell) + 2, rows = Math.ceil(H / cell) + 2;
+    const ox = -cell * .4, oy = -cell * .4;
+
+    // 环境光：整匹布从左上到右下的柔光
+    const amb = ctx.createLinearGradient(0, 0, W, H);
+    amb.addColorStop(0, 'rgba(223,232,196,.05)'); amb.addColorStop(.5, 'rgba(0,0,0,0)'); amb.addColorStop(1, 'rgba(0,0,0,.20)');
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = ox + c * cell, y = oy + r * cell, cx = x + cell / 2, cy = y + cell / 2;
+        // 位移：指针拨动 + 点击涟漪
+        let dx = 0, dy = 0, light = 0;
+        if (P.on) {
+          const ex = cx - P.x, ey = cy - P.y, d = Math.hypot(ex, ey);
+          const rad = cell * 6.5;
+          if (d < rad) {
+            const f = (1 - d / rad) ** 2;
+            dx += (ex / (d + 1)) * f * 9 + Math.sin(d * .09 - t * 5) * f * 2.2;
+            dy += (ey / (d + 1)) * f * 9 + Math.cos(d * .09 - t * 5) * f * 2.2;
+            light += f * .55;
+          }
+        }
+        for (let k = 0; k < ripples.length; k++) {
+          const rp = ripples[k];
+          const d = Math.hypot(cx - rp.x, cy - rp.y);
+          const front = rp.age * 520;
+          const band = Math.exp(-((d - front) ** 2) / (2 * (cell * 2.2) ** 2));
+          const f = band * Math.max(0, 1 - rp.age / .85);
+          dx += ((cx - rp.x) / (d + 1)) * f * 7;
+          dy += ((cy - rp.y) / (d + 1)) * f * 7;
+          light += f * .5;
+        }
+        const X = x + dx, Y = y + dy;
+        // 布面微皱的缓慢呼吸
+        const breathe = Math.sin(c * .42 + r * .3 + t * .7) * .5;
+        const top = onTop(c, r);
+        // 投影：每一格先落一层暗影
+        ctx.fillStyle = 'rgba(0,0,0,.26)';
+        ctx.fillRect(X + 1.5, Y + cell * .30, cell, cell * .44);
+
+        if (top) {
+          // 横向纬线压在上面
+          const g = Math.min(1, light);
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = WEFT.dk; ctx.lineWidth = cell * .54; seg(X, Y + cell * .5, X + cell, Y + cell * .5);
+          ctx.strokeStyle = WEFT.mid; ctx.lineWidth = cell * .40; seg(X - .5, Y + cell * .5 - 1, X + cell + .5, Y + cell * .5 - 1);
+          ctx.strokeStyle = WEFT.hi; ctx.lineWidth = cell * .18; seg(X, Y + cell * .5 - cell * .14, X + cell, Y + cell * .5 - cell * .14);
+          ctx.strokeStyle = `rgba(244,220,180,${(.16 + g * .55).toFixed(3)})`; ctx.lineWidth = 1.3;
+          seg(X + 1, Y + cell * .5 - cell * .21, X + cell - 1, Y + cell * .5 - cell * .21);
+          // 压线处的经线暗影
+          ctx.strokeStyle = 'rgba(20,18,10,.30)'; ctx.lineWidth = cell * .46;
+          seg(X + cell * .5, Y, X + cell * .5, Y + cell * .26);
+          seg(X + cell * .5, Y + cell * .26, X + cell * .5, Y + cell * .5);
+        } else {
+          // 竖向经线压在上面
+          const g = Math.min(1, light);
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = WARP.dk; ctx.lineWidth = cell * .50; seg(X + cell * .5, Y, X + cell * .5, Y + cell);
+          ctx.strokeStyle = WARP.mid; ctx.lineWidth = cell * .36; seg(X + cell * .5 - 1, Y - .5, X + cell * .5 - 1, Y + cell + .5);
+          ctx.strokeStyle = WARP.hi; ctx.lineWidth = cell * .16; seg(X + cell * .5 - cell * .12, Y, X + cell * .5 - cell * .12, Y + cell);
+          ctx.strokeStyle = `rgba(250,255,238,${(.14 + g * .5).toFixed(3)})`; ctx.lineWidth = 1.2;
+          seg(X + cell * .5 - cell * .19, Y + 1, X + cell * .5 - cell * .19, Y + cell - 1);
+          ctx.strokeStyle = 'rgba(20,18,10,.30)'; ctx.lineWidth = cell * .46;
+          seg(X + cell * .5, Y + cell * .5, X + cell, Y + cell * .5);
+        }
+      }
+    }
+    // 指针柔光（布面被打亮的一圈）
+    if (P.on) {
+      const g = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, cell * 5.4);
+      g.addColorStop(0, 'rgba(255,236,200,.14)'); g.addColorStop(1, 'rgba(255,236,200,0)');
+      ctx.fillStyle = g; ctx.fillRect(P.x - cell * 5.4, P.y - cell * 5.4, cell * 10.8, cell * 10.8);
+    }
+    // 四周压暗，做出整匹布的体量
+    const edge = ctx.createLinearGradient(0, 0, 0, H);
+    edge.addColorStop(0, 'rgba(8,7,5,.55)'); edge.addColorStop(.2, 'rgba(8,7,5,0)'); edge.addColorStop(.8, 'rgba(8,7,5,0)'); edge.addColorStop(1, 'rgba(8,7,5,.6)');
+    ctx.fillStyle = edge; ctx.fillRect(0, 0, W, H);
+
+    for (let k = ripples.length - 1; k >= 0; k--) { ripples[k].age += 1 / 60; if (ripples[k].age > .85) ripples.splice(k, 1); }
+    if (!reduce) requestAnimationFrame(draw);
+  }
+
+  cv.addEventListener('pointermove', e => { P.x = e.clientX; P.y = e.clientY; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    P.x = e.clientX; P.y = e.clientY; P.on = true;
+    ripples.push({ x: e.clientX, y: e.clientY, age: 0 });
+    if (ripples.length > 5) ripples.shift();
+    setWeave(weave + 1);
+    if (reduce) draw(performance.now());
+  });
+  addEventListener('resize', resize);
+  resize(); buildTabs();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

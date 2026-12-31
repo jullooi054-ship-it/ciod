@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>雨徽 · 凭证四相 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0a0908;color:#efece4;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 50%, transparent 46%, rgba(4,4,4,.74) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.58) 0%, transparent 22%, transparent 78%, rgba(5,5,5,.66) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,162,108,.68);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f1eee4}
+  h1 em{font-style:normal;color:#d6a26c;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,236,224,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(238,236,224,.40);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,162,108,.62);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,236,224,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,162,108,.78)}
+  .mode{position:fixed;right:clamp(18px,3.6vw,52px);top:clamp(20px,4vh,44px);z-index:2;font-size:10px;letter-spacing:.26em;color:rgba(238,236,224,.42);pointer-events:none;text-transform:uppercase}
+  .mode b{color:rgba(214,162,108,.85);font-weight:500}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta{display:none}.hint{bottom:24px}.mode{top:auto;bottom:24px;right:18px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 03 · NO.10</div>
+  <h1>雨徽<em> · </em>凭证四相</h1>
+  <div class="sub">Spark Badge — Four Carriers · Canvas 2D</div>
+</header>
+<div class="mode">CARRIER <b id="md">01 / BADGE</b></div>
+<div class="hint"><i></i>移动指针让徽章跟随 · 点击切换载体（徽章 / 浏览器 / 手机 / 显示器）</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>PROCEDURAL BADGE · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const NAMES = ['BADGE', 'BROWSER', 'IPHONE', 'DISPLAY'];
+  let W = 1, H = 1, DPR = 1, mode = 0, modeT = 0, parts = [], sparks = [];
+  const P = { x: .5, y: .5, on: false, sx: .5, sy: .5 };
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    sparks = [];
+    for (let i = 0; i < 46; i++) sparks.push({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 1.3, ph: Math.random() * TAU, sp: 0.3 + Math.random() * 0.8 });
+  }
+
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+  function star(x, y, r, rot, alpha) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8, rad = i % 2 === 0 ? r : r * 0.32;
+      const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else {
+        const pa = (i - 1) * TAU / 8, padr = i % 2 === 0 ? r * 0.32 : r;
+        const cxp = Math.cos(pa - TAU / 16) * padr * 0.5, cyp = Math.sin(pa - TAU / 16) * padr * 0.5;
+        ctx.quadraticCurveTo(cxp, cyp, px, py);
+      }
+    }
+    ctx.closePath();
+    const g = ctx.createRadialGradient(-r * .25, -r * .3, r * .05, 0, 0, r);
+    g.addColorStop(0, `rgba(255,232,196,${alpha})`);
+    g.addColorStop(.5, `rgba(224,168,106,${alpha * .95})`);
+    g.addColorStop(1, `rgba(140,92,44,${alpha * .9})`);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = `rgba(255,225,180,${alpha * .55})`; ctx.lineWidth = 1; ctx.stroke();
+    // 八道细射线
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8 + Math.PI / 8, r0 = r * 1.42, r1 = r * (1.78 + 0.12 * Math.sin(rot * 2 + i));
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.strokeStyle = `rgba(224,168,106,${alpha * .42})`; ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function frame(now) {
+    const t = reduce ? 2.2 : now / 1000;
+    // 背景
+    const bg = ctx.createRadialGradient(W * .5, H * .5, 0, W * .5, H * .5, Math.max(W, H) * .75);
+    bg.addColorStop(0, '#16120c'); bg.addColorStop(.5, '#0b0907'); bg.addColorStop(1, '#050404');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 中心暖晕
+    const halo = ctx.createRadialGradient(W * .5, H * .52, 0, W * .5, H * .52, Math.min(W, H) * .42);
+    halo.addColorStop(0, 'rgba(214,150,80,.12)'); halo.addColorStop(1, 'rgba(214,150,80,0)');
+    ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+
+    // 漂浮微尘
+    for (const s of sparks) {
+      const x = s.x * W + Math.sin(t * s.sp + s.ph) * 14, y = ((s.y + t * 0.006 * s.sp) % 1) * H;
+      ctx.beginPath(); ctx.arc(x, y, s.s * .8, 0, TAU);
+      ctx.fillStyle = `rgba(224,180,120,${.10 + .12 * (0.5 + 0.5 * Math.sin(t * 1.3 + s.ph))})`; ctx.fill();
+    }
+
+    // 指针平滑
+    P.sx += (P.x - P.sx) * 0.08; P.sy += (P.y - P.sy) * 0.08;
+    const px = P.on ? (P.sx - .5) : 0, py = P.on ? (P.sy - .5) : 0;
+    const cx = W * .5 + px * (W < 600 ? 10 : 22), cy = H * .52 + py * (W < 600 ? 8 : 16) - 14;
+
+    modeT += ((mode) - modeT) * 0.12;
+    const m = ((modeT % 4) + 4) % 4;
+
+    // 四相几何：根据 modeT 插值尺寸/形状
+    function lerp(a, b, k) { return a + (b - a) * k; }
+    const mn = Math.min(W, H);
+    const bw = mn * .30, bh = mn * .42; // phone-ish
+    let fw = 0, fh = 0, fr = 0, phase = 'badge';
+    if (m < 1) { fw = 0; fh = 0; phase = 'badge'; }
+    else if (m < 2) { const k = m - 1; fw = lerp(mn * .12, Math.min(W * .64, 620), k); fh = lerp(mn * .12, Math.min(H * .52, 360), k); fr = lerp(20, 12, k); phase = 'browser'; }
+    else if (m < 3) { const k = m - 2; fw = lerp(Math.min(W * .64, 620), Math.min(bw, 240), k); fh = lerp(Math.min(H * .52, 360), Math.min(bh, 470), k); fr = lerp(12, 34, k); phase = 'phone'; }
+    else { const k = m - 3; fw = lerp(Math.min(bw, 240), Math.min(W * .68, 640), k); fh = lerp(Math.min(bh, 470), Math.min(H * .46, 340), k); fr = lerp(34, 12, k); phase = (k < .5) ? 'display' : 'badge'; }
+
+    ctx.save();
+    ctx.lineWidth = 1;
+    if (phase === 'browser' && fw > 10) {
+      const x = cx - fw / 2, y = cy - fh / 2;
+      rr(x, y, fw, fh, fr); ctx.fillStyle = 'rgba(255,255,255,.028)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y + 30 * Math.min(1, fw / 400)); ctx.lineTo(x + fw, y + 30 * Math.min(1, fw / 400)); ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.stroke();
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + 18 + i * 14, y + 15 * Math.min(1, fw / 400), 3, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fill(); }
+      ctx.font = '10px ui-monospace,Menlo,Consolas,monospace'; ctx.fillStyle = 'rgba(255,255,255,.26)';
+    } else if (phase === 'phone' && fw > 10) {
+      const x = cx - fw / 2, y = cy - fh / 2;
+      rr(x, y, fw, fh, fr); ctx.fillStyle = 'rgba(255,255,255,.03)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.20)'; ctx.stroke();
+      rr(x + fw * .34, y + 12, fw * .32, 16, 8); ctx.fillStyle = 'rgba(5,4,3,.9)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.stroke();
+    } else if (phase === 'display' && fw > 10) {
+      const x = cx - fw / 2, y = cy - fh / 2;
+      rr(x, y, fw, fh * .82, fr); ctx.fillStyle = 'rgba(255,255,255,.028)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.stroke();
+      rr(x + 10, y + 10, fw - 20, fh * .82 - 20, 6); ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - fw * .07, y + fh * .82); ctx.lineTo(cx + fw * .07, y + fh * .82);
+      ctx.lineTo(cx + fw * .10, y + fh * .82 + fh * .15); ctx.lineTo(cx - fw * .10, y + fh * .82 + fh * .15); ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.stroke();
+    } else {
+      // 徽章底座：细环
+      ctx.beginPath(); ctx.ellipse(cx, cy + 6, mn * .16, mn * .16, 0, 0, TAU);
+      ctx.strokeStyle = 'rgba(214,162,108,.20)'; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy + 6, mn * .21, mn * .21, 0, 0, TAU);
+      ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.stroke();
+    }
+    ctx.restore();
+
+    // 徽章本体：中心小幅漂浮，点击后放大回弹
+    const bob = reduce ? 0 : Math.sin(t * 1.15) * 4;
+    const sr = Math.min(W, H) * (W < 600 ? .10 : .075);
+    star(cx, cy - 8 + bob, sr, reduce ? 0.2 : Math.sin(t * .3) * .06, 1);
+
+    // 点击爆花：12 粒，≤40px，0.7s
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]; p.age += reduce ? .02 : 1 / 60;
+      const k = p.age / .7; if (k >= 1) { parts.splice(i, 1); continue; }
+      const d = p.d0 + (1 - Math.pow(1 - k, 3)) * 22;
+      ctx.beginPath(); ctx.arc(p.x + Math.cos(p.a) * d, p.y + Math.sin(p.a) * d, p.sz, 0, TAU);
+      ctx.fillStyle = `rgba(240,196,138,${(1 - k) * .85})`; ctx.fill();
+    }
+    document.getElementById('md').textContent = '0' + (mode + 1) + ' / ' + NAMES[mode];
+    if (!reduce) requestAnimationFrame(frame);
+  }
+
+  addEventListener('resize', () => { resize(); if (reduce) frame(0); });
+  cv.addEventListener('pointermove', e => { P.x = e.clientX / W; P.y = e.clientY / H; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    mode = (mode + 1) % 4;
+    for (let i = 0; i < 12; i++) parts.push({ x: e.clientX, y: e.clientY, a: i / 12 * TAU + Math.random() * .4, d0: 4 + Math.random() * 5, sz: .8 + Math.random() * 1.2, age: 0 });
+    if (parts.length > 48) parts.splice(0, parts.length - 48);
+    if (reduce) frame(0);
+  });
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
