@@ -7,168 +7,120 @@
 
 三风扇显卡 3D 爆炸拆解：点击展开、拖动回弹，PBR 材质与程序化部件，带引线标注。
 
-[![显卡拆解](https://ciod.lngayu3345.workers.dev/covers/vx-4080-teardown.jpg)](pro/vx-4080-teardown.mp4)
-
 [▶ 看录屏](pro/vx-4080-teardown.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 砚边七卷 · 整屏模板
 
 整页滚动书架：七卷、书脊、抽卷、摊开 · 向下滚动抽一卷摊开读
-
-[![砚边七卷](https://ciod.lngayu3345.workers.dev/covers/1798715244192-b74830d9.jpg)](pro/002-yanjian-seven-volumes.mp4)
 
 [▶ 看录屏](pro/002-yanjian-seven-volumes.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 苔庭 · 整屏模板
 
 整页滚动苔庭：林门、根拱、蕨床、林窗 · 向下滚动钻过根拱仰头看林窗
 
-[![苔庭](https://ciod.lngayu3345.workers.dev/covers/1798715244304-c1e53edc.jpg)](pro/004-sylva-breathing-grove.mp4)
-
 [▶ 看录屏](pro/004-sylva-breathing-grove.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 灯火文库 · 整屏模板
 
 整页滚动橱窗：封面、翻面、摊开 · 向下滚动看五卷书翻面摊开
-
-[![灯火文库](https://ciod.lngayu3345.workers.dev/covers/1798715244249-0a167eff.jpg)](pro/003-lamplight-volumes.mp4)
 
 [▶ 看录屏](pro/003-lamplight-volumes.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 传送门 · 背景场域
 
 移动指针拨动门内轨道 · 点击推开门环看一圈脉冲
 
-[![传送门](https://ciod.lngayu3345.workers.dev/covers/1798715246470-c219e292.jpg)](pro/93-portal-field.mp4)
-
 [▶ 看录屏](pro/93-portal-field.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 慢记 · 画廊陈列
 
 在右页移动指针随手画线 · 点击沿书脊弯弧翻起一页
-
-[![慢记](https://ciod.lngayu3345.workers.dev/covers/1798715246404-8e145dc8.jpg)](pro/88-sketchbook.mp4)
 
 [▶ 看录屏](pro/88-sketchbook.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 六国塔谱 · 整屏模板
 
 开页自动营造逐层搭塔；点击顶部国别胶囊切换（日本/中国/越南…）
 
-[![六国塔谱](https://ciod.lngayu3345.workers.dev/covers/1798715244613-44f0ec48.jpg)](pro/064-tower-atlas-six.mp4)
-
 [▶ 看录屏](pro/064-tower-atlas-six.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 链路上行 · 界面组件
 
 悬停：弧光转快；点击：重新建立上行链路
-
-[![链路上行](https://ciod.lngayu3345.workers.dev/covers/1798715246114-46a8f312.jpg)](pro/84-uplink-loader.mp4)
 
 [▶ 看录屏](pro/84-uplink-loader.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 枝生 · 元素材质
 
 移动指针让树随风偏向 · 点击摇落一阵金屑
 
-[![枝生](https://ciod.lngayu3345.workers.dev/covers/1798715244968-71e1e82a.jpg)](pro/19-branching-tree.mp4)
-
 [▶ 看录屏](pro/19-branching-tree.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 三色汇流 · 背景场域
 
 移动指针带动汇流中心 · 点击推出一圈波前
-
-[![三色汇流](https://ciod.lngayu3345.workers.dev/covers/1798715244917-95e82f30.jpg)](pro/11-stream-convergence.mp4)
 
 [▶ 看录屏](pro/11-stream-convergence.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 界面线场 · 背景场域
 
 移动指针：弯曲线场；点击：波前穿过
 
-[![界面线场](https://ciod.lngayu3345.workers.dev/covers/1798715244667-642d10db.jpg)](pro/100-interface-lines.mp4)
-
 [▶ 看录屏](pro/100-interface-lines.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 仪表明细 · 界面组件
 
 悬停：指针上扬；点击：单表满刻度扫一遍
-
-[![仪表明细](https://ciod.lngayu3345.workers.dev/covers/1798715246088-e86b9365.jpg)](pro/83-performance-gauges.mp4)
 
 [▶ 看录屏](pro/83-performance-gauges.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 声环字标 · 文字动画
 
 移动指针：推高声环；点击：脉冲
 
-[![声环字标](https://ciod.lngayu3345.workers.dev/covers/1798715245266-f194dd98.jpg)](pro/31-audio-wordmark.mp4)
-
 [▶ 看录屏](pro/31-audio-wordmark.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 人物卷轴 · 画廊陈列
 
 移动指针卷动角色 · 点击切换胶片与波浪
-
-[![人物卷轴](https://ciod.lngayu3345.workers.dev/covers/1798715245625-8c25fb33.jpg)](pro/55-character-carousel.mp4)
 
 [▶ 看录屏](pro/55-character-carousel.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 锦鲤图考 · 画廊陈列
 
 移动指针翻看图谱 · 点击让锦鲤摆尾一圈
 
-[![锦鲤图考](https://ciod.lngayu3345.workers.dev/covers/1798715246347-2956b6d5.jpg)](pro/85-koi-studies.mp4)
-
 [▶ 看录屏](pro/85-koi-studies.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 星轨证书 · 界面组件
 
 移动指针转动纹样 · 点击落印
-
-[![星轨证书](https://ciod.lngayu3345.workers.dev/covers/1798715246058-545442d4.jpg)](pro/78-engraved-certificate.mp4)
 
 [▶ 看录屏](pro/78-engraved-certificate.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 环字 · 文字动画
 
 移动/拖动指针：牵引光弧、拨散字母；点击：波前绕环
 
-[![环字](https://ciod.lngayu3345.workers.dev/covers/1798715245029-48103b06.jpg)](pro/24-outline-typeflow.mp4)
-
 [▶ 看录屏](pro/24-outline-typeflow.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 半调流 · 背景场域
 
 移动指针鼓起一团墨浪 · 点击让半调波荡开
-
-[![半调流](https://ciod.lngayu3345.workers.dev/covers/1798715245744-642a5aed.jpg)](pro/76-halftone-flow.mp4)
 
 [▶ 看录屏](pro/76-halftone-flow.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 流金按钮 · 按钮交互
 
 移动指针看流金反光 · 点击压下再回弹
 
-[![流金按钮](https://ciod.lngayu3345.workers.dev/covers/1798715245385-079cdc0d.jpg)](pro/51-liquid-metal.mp4)
-
 [▶ 看录屏](pro/51-liquid-metal.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 着色器按钮 · 按钮交互
 
 指针悬停按压按钮 · 点击切换六种面
-
-[![着色器按钮](https://ciod.lngayu3345.workers.dev/covers/1798715245331-8381927b.jpg)](pro/33-shader-buttons.mp4)
 
 [▶ 看录屏](pro/33-shader-buttons.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 琥珀点阵 · 背景场域
 
 移动指针：压出波峰；点击：波前扫过点阵
 
-[![琥珀点阵](https://ciod.lngayu3345.workers.dev/covers/1798715246647-c7cb44d7.jpg)](pro/94-amber-halftone.mp4)
-
 [▶ 看录屏](pro/94-amber-halftone.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 连结图谱 · 背景场域
 
 拖动：旋转图谱；点击：枢纽发出脉冲
-
-[![连结图谱](https://ciod.lngayu3345.workers.dev/covers/1798715246716-c2596ae1.jpg)](pro/99-connectivity-graph.mp4)
 
 [▶ 看录屏](pro/99-connectivity-graph.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 虚空尘场 · 背景场域
 
 移动指针引出一口小洞 · 点击塌缩成环
 
-[![虚空尘场](https://ciod.lngayu3345.workers.dev/covers/1798715245688-f169c0eb.jpg)](pro/60-void-field.mp4)
-
 [▶ 看录屏](pro/60-void-field.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ### 霜钟 · 整屏模板
 
 整屏夜寺：石阶、山门、月轮 · 点章节，灯火自下而上醒来
-
-[![霜钟](https://ciod.lngayu3345.workers.dev/covers/1798715244546-cece3ebf.jpg)](pro/062-frostbell-night-temple.mp4)
 
 [▶ 看录屏](pro/062-frostbell-night-temple.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
 ## 免费组件（源码开源）
