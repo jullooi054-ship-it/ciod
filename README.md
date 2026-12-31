@@ -2,199 +2,132 @@
 中文原创动效组件与整屏模板。免费组件源码开源（MIT），Pro 只放录屏预览，完整版在官网。
 **官网（全部 100 件在线预览）：https://ciod.lngayu3345.workers.dev**
 免费 76 件 · Pro 24 件
-## Pro 预览（录屏）
-
-### 显卡拆解 · 3D 拆解
-
-三风扇显卡 3D 爆炸拆解：点击展开、拖动回弹，PBR 材质与程序化部件，带引线标注。
-
-[![显卡拆解](showcase/vx-4080-teardown.webp)](pro/vx-4080-teardown.mp4)
-
-[▶ 看录屏](pro/vx-4080-teardown.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 砚边七卷 · 整屏模板
-
-整页滚动书架：七卷、书脊、抽卷、摊开 · 向下滚动抽一卷摊开读
-
-[![砚边七卷](showcase/002-yanjian-seven-volumes.webp)](pro/002-yanjian-seven-volumes.mp4)
-
-[▶ 看录屏](pro/002-yanjian-seven-volumes.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 苔庭 · 整屏模板
-
-整页滚动苔庭：林门、根拱、蕨床、林窗 · 向下滚动钻过根拱仰头看林窗
-
-[![苔庭](showcase/004-sylva-breathing-grove.webp)](pro/004-sylva-breathing-grove.mp4)
-
-[▶ 看录屏](pro/004-sylva-breathing-grove.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 灯火文库 · 整屏模板
-
-整页滚动橱窗：封面、翻面、摊开 · 向下滚动看五卷书翻面摊开
-
-[![灯火文库](showcase/003-lamplight-volumes.webp)](pro/003-lamplight-volumes.mp4)
-
-[▶ 看录屏](pro/003-lamplight-volumes.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 传送门 · 背景场域
-
-移动指针拨动门内轨道 · 点击推开门环看一圈脉冲
-
-[![传送门](showcase/93-portal-field.webp)](pro/93-portal-field.mp4)
-
-[▶ 看录屏](pro/93-portal-field.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 慢记 · 画廊陈列
-
-在右页移动指针随手画线 · 点击沿书脊弯弧翻起一页
-
-[![慢记](showcase/88-sketchbook.webp)](pro/88-sketchbook.mp4)
-
-[▶ 看录屏](pro/88-sketchbook.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 六国塔谱 · 整屏模板
-
-开页自动营造逐层搭塔；点击顶部国别胶囊切换（日本/中国/越南…）
-
-[![六国塔谱](showcase/064-tower-atlas-six.webp)](pro/064-tower-atlas-six.mp4)
-
-[▶ 看录屏](pro/064-tower-atlas-six.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 链路上行 · 界面组件
-
-悬停：弧光转快；点击：重新建立上行链路
-
-[![链路上行](showcase/84-uplink-loader.webp)](pro/84-uplink-loader.mp4)
-
-[▶ 看录屏](pro/84-uplink-loader.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 枝生 · 元素材质
-
-移动指针让树随风偏向 · 点击摇落一阵金屑
-
-[![枝生](showcase/19-branching-tree.webp)](pro/19-branching-tree.mp4)
-
-[▶ 看录屏](pro/19-branching-tree.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 三色汇流 · 背景场域
-
-移动指针带动汇流中心 · 点击推出一圈波前
-
-[![三色汇流](showcase/11-stream-convergence.webp)](pro/11-stream-convergence.mp4)
-
-[▶ 看录屏](pro/11-stream-convergence.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 界面线场 · 背景场域
-
-移动指针：弯曲线场；点击：波前穿过
-
-[![界面线场](showcase/100-interface-lines.webp)](pro/100-interface-lines.mp4)
-
-[▶ 看录屏](pro/100-interface-lines.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 仪表明细 · 界面组件
-
-悬停：指针上扬；点击：单表满刻度扫一遍
-
-[![仪表明细](showcase/83-performance-gauges.webp)](pro/83-performance-gauges.mp4)
-
-[▶ 看录屏](pro/83-performance-gauges.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 声环字标 · 文字动画
-
-移动指针：推高声环；点击：脉冲
-
-[![声环字标](showcase/31-audio-wordmark.webp)](pro/31-audio-wordmark.mp4)
-
-[▶ 看录屏](pro/31-audio-wordmark.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 人物卷轴 · 画廊陈列
-
-移动指针卷动角色 · 点击切换胶片与波浪
-
-[![人物卷轴](showcase/55-character-carousel.webp)](pro/55-character-carousel.mp4)
-
-[▶ 看录屏](pro/55-character-carousel.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 锦鲤图考 · 画廊陈列
-
-移动指针翻看图谱 · 点击让锦鲤摆尾一圈
-
-[![锦鲤图考](showcase/85-koi-studies.webp)](pro/85-koi-studies.mp4)
-
-[▶ 看录屏](pro/85-koi-studies.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 星轨证书 · 界面组件
-
-移动指针转动纹样 · 点击落印
-
-[![星轨证书](showcase/78-engraved-certificate.webp)](pro/78-engraved-certificate.mp4)
-
-[▶ 看录屏](pro/78-engraved-certificate.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 环字 · 文字动画
-
-移动/拖动指针：牵引光弧、拨散字母；点击：波前绕环
-
-[![环字](showcase/24-outline-typeflow.webp)](pro/24-outline-typeflow.mp4)
-
-[▶ 看录屏](pro/24-outline-typeflow.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 半调流 · 背景场域
-
-移动指针鼓起一团墨浪 · 点击让半调波荡开
-
-[![半调流](showcase/76-halftone-flow.webp)](pro/76-halftone-flow.mp4)
-
-[▶ 看录屏](pro/76-halftone-flow.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 流金按钮 · 按钮交互
-
-移动指针看流金反光 · 点击压下再回弹
-
-[![流金按钮](showcase/51-liquid-metal.webp)](pro/51-liquid-metal.mp4)
-
-[▶ 看录屏](pro/51-liquid-metal.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 着色器按钮 · 按钮交互
-
-指针悬停按压按钮 · 点击切换六种面
-
-[![着色器按钮](showcase/33-shader-buttons.webp)](pro/33-shader-buttons.mp4)
-
-[▶ 看录屏](pro/33-shader-buttons.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 琥珀点阵 · 背景场域
-
-移动指针：压出波峰；点击：波前扫过点阵
-
-[![琥珀点阵](showcase/94-amber-halftone.webp)](pro/94-amber-halftone.mp4)
-
-[▶ 看录屏](pro/94-amber-halftone.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 连结图谱 · 背景场域
-
-拖动：旋转图谱；点击：枢纽发出脉冲
-
-[![连结图谱](showcase/99-connectivity-graph.webp)](pro/99-connectivity-graph.mp4)
-
-[▶ 看录屏](pro/99-connectivity-graph.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 虚空尘场 · 背景场域
-
-移动指针引出一口小洞 · 点击塌缩成环
-
-[![虚空尘场](showcase/60-void-field.webp)](pro/60-void-field.mp4)
-
-[▶ 看录屏](pro/60-void-field.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
-
-### 霜钟 · 整屏模板
-
-整屏夜寺：石阶、山门、月轮 · 点章节，灯火自下而上醒来
-
-[![霜钟](showcase/062-frostbell-night-temple.webp)](pro/062-frostbell-night-temple.mp4)
-
-[▶ 看录屏](pro/062-frostbell-night-temple.mp4) · [官网看全部](https://ciod.lngayu3345.workers.dev)
+## Showcase
+
+官网录屏。标 Pro 的不在免费源码里，点动图看完整录屏。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/vx-4080-teardown.mp4"><img alt="显卡拆解" src="./showcase/vx-4080-teardown.webp" width="100%"></a>
+<br><b>显卡拆解</b> <sup>Pro</sup> · 3D 拆解<br>三风扇显卡 3D 爆炸拆解：点击展开、拖动回弹，PBR 材质与程序化部件，带引线标注。
+</td>
+<td width="50%" valign="top">
+<a href="pro/002-yanjian-seven-volumes.mp4"><img alt="砚边七卷" src="./showcase/002-yanjian-seven-volumes.webp" width="100%"></a>
+<br><b>砚边七卷</b> <sup>Pro</sup> · 整屏模板<br>整页滚动书架：七卷、书脊、抽卷、摊开 · 向下滚动抽一卷摊开读
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/004-sylva-breathing-grove.mp4"><img alt="苔庭" src="./showcase/004-sylva-breathing-grove.webp" width="100%"></a>
+<br><b>苔庭</b> <sup>Pro</sup> · 整屏模板<br>整页滚动苔庭：林门、根拱、蕨床、林窗 · 向下滚动钻过根拱仰头看林窗
+</td>
+<td width="50%" valign="top">
+<a href="pro/003-lamplight-volumes.mp4"><img alt="灯火文库" src="./showcase/003-lamplight-volumes.webp" width="100%"></a>
+<br><b>灯火文库</b> <sup>Pro</sup> · 整屏模板<br>整页滚动橱窗：封面、翻面、摊开 · 向下滚动看五卷书翻面摊开
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/93-portal-field.mp4"><img alt="传送门" src="./showcase/93-portal-field.webp" width="100%"></a>
+<br><b>传送门</b> <sup>Pro</sup> · 背景场域<br>移动指针拨动门内轨道 · 点击推开门环看一圈脉冲
+</td>
+<td width="50%" valign="top">
+<a href="pro/88-sketchbook.mp4"><img alt="慢记" src="./showcase/88-sketchbook.webp" width="100%"></a>
+<br><b>慢记</b> <sup>Pro</sup> · 画廊陈列<br>在右页移动指针随手画线 · 点击沿书脊弯弧翻起一页
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/064-tower-atlas-six.mp4"><img alt="六国塔谱" src="./showcase/064-tower-atlas-six.webp" width="100%"></a>
+<br><b>六国塔谱</b> <sup>Pro</sup> · 整屏模板<br>开页自动营造逐层搭塔；点击顶部国别胶囊切换（日本/中国/越南…）
+</td>
+<td width="50%" valign="top">
+<a href="pro/84-uplink-loader.mp4"><img alt="链路上行" src="./showcase/84-uplink-loader.webp" width="100%"></a>
+<br><b>链路上行</b> <sup>Pro</sup> · 界面组件<br>悬停：弧光转快；点击：重新建立上行链路
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/19-branching-tree.mp4"><img alt="枝生" src="./showcase/19-branching-tree.webp" width="100%"></a>
+<br><b>枝生</b> <sup>Pro</sup> · 元素材质<br>移动指针让树随风偏向 · 点击摇落一阵金屑
+</td>
+<td width="50%" valign="top">
+<a href="pro/11-stream-convergence.mp4"><img alt="三色汇流" src="./showcase/11-stream-convergence.webp" width="100%"></a>
+<br><b>三色汇流</b> <sup>Pro</sup> · 背景场域<br>移动指针带动汇流中心 · 点击推出一圈波前
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/100-interface-lines.mp4"><img alt="界面线场" src="./showcase/100-interface-lines.webp" width="100%"></a>
+<br><b>界面线场</b> <sup>Pro</sup> · 背景场域<br>移动指针：弯曲线场；点击：波前穿过
+</td>
+<td width="50%" valign="top">
+<a href="pro/83-performance-gauges.mp4"><img alt="仪表明细" src="./showcase/83-performance-gauges.webp" width="100%"></a>
+<br><b>仪表明细</b> <sup>Pro</sup> · 界面组件<br>悬停：指针上扬；点击：单表满刻度扫一遍
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/31-audio-wordmark.mp4"><img alt="声环字标" src="./showcase/31-audio-wordmark.webp" width="100%"></a>
+<br><b>声环字标</b> <sup>Pro</sup> · 文字动画<br>移动指针：推高声环；点击：脉冲
+</td>
+<td width="50%" valign="top">
+<a href="pro/55-character-carousel.mp4"><img alt="人物卷轴" src="./showcase/55-character-carousel.webp" width="100%"></a>
+<br><b>人物卷轴</b> <sup>Pro</sup> · 画廊陈列<br>移动指针卷动角色 · 点击切换胶片与波浪
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/85-koi-studies.mp4"><img alt="锦鲤图考" src="./showcase/85-koi-studies.webp" width="100%"></a>
+<br><b>锦鲤图考</b> <sup>Pro</sup> · 画廊陈列<br>移动指针翻看图谱 · 点击让锦鲤摆尾一圈
+</td>
+<td width="50%" valign="top">
+<a href="pro/78-engraved-certificate.mp4"><img alt="星轨证书" src="./showcase/78-engraved-certificate.webp" width="100%"></a>
+<br><b>星轨证书</b> <sup>Pro</sup> · 界面组件<br>移动指针转动纹样 · 点击落印
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/24-outline-typeflow.mp4"><img alt="环字" src="./showcase/24-outline-typeflow.webp" width="100%"></a>
+<br><b>环字</b> <sup>Pro</sup> · 文字动画<br>移动/拖动指针：牵引光弧、拨散字母；点击：波前绕环
+</td>
+<td width="50%" valign="top">
+<a href="pro/76-halftone-flow.mp4"><img alt="半调流" src="./showcase/76-halftone-flow.webp" width="100%"></a>
+<br><b>半调流</b> <sup>Pro</sup> · 背景场域<br>移动指针鼓起一团墨浪 · 点击让半调波荡开
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/51-liquid-metal.mp4"><img alt="流金按钮" src="./showcase/51-liquid-metal.webp" width="100%"></a>
+<br><b>流金按钮</b> <sup>Pro</sup> · 按钮交互<br>移动指针看流金反光 · 点击压下再回弹
+</td>
+<td width="50%" valign="top">
+<a href="pro/33-shader-buttons.mp4"><img alt="着色器按钮" src="./showcase/33-shader-buttons.webp" width="100%"></a>
+<br><b>着色器按钮</b> <sup>Pro</sup> · 按钮交互<br>指针悬停按压按钮 · 点击切换六种面
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/94-amber-halftone.mp4"><img alt="琥珀点阵" src="./showcase/94-amber-halftone.webp" width="100%"></a>
+<br><b>琥珀点阵</b> <sup>Pro</sup> · 背景场域<br>移动指针：压出波峰；点击：波前扫过点阵
+</td>
+<td width="50%" valign="top">
+<a href="pro/99-connectivity-graph.mp4"><img alt="连结图谱" src="./showcase/99-connectivity-graph.webp" width="100%"></a>
+<br><b>连结图谱</b> <sup>Pro</sup> · 背景场域<br>拖动：旋转图谱；点击：枢纽发出脉冲
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="pro/60-void-field.mp4"><img alt="虚空尘场" src="./showcase/60-void-field.webp" width="100%"></a>
+<br><b>虚空尘场</b> <sup>Pro</sup> · 背景场域<br>移动指针引出一口小洞 · 点击塌缩成环
+</td>
+<td width="50%" valign="top">
+<a href="pro/062-frostbell-night-temple.mp4"><img alt="霜钟" src="./showcase/062-frostbell-night-temple.webp" width="100%"></a>
+<br><b>霜钟</b> <sup>Pro</sup> · 整屏模板<br>整屏夜寺：石阶、山门、月轮 · 点章节，灯火自下而上醒来
+</td>
+</tr>
+</table>
 
 ## 免费组件（源码开源）
 
