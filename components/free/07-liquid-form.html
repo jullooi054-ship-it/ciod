@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>汞溪 · 银团 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#070606;color:#efece4;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 48%, transparent 46%, rgba(4,4,4,.72) 100%),
+               linear-gradient(180deg, rgba(5,5,5,.58) 0%, transparent 22%, transparent 78%, rgba(5,5,5,.66) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(214,162,108,.68);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#f1eee4}
+  h1 em{font-style:normal;color:#d6a26c;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,236,224,.46);text-transform:uppercase}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;color:rgba(238,236,224,.40);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(214,162,108,.62);vertical-align:middle;margin-right:10px}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,236,224,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(214,162,108,.78)}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta{display:none}.hint{bottom:24px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 03 · NO.07</div>
+  <h1>汞溪<em> · </em>银团</h1>
+  <div class="sub">Liquid Form — Mercury Blobs · Canvas 2D</div>
+</header>
+<div class="hint"><i></i>移动指针牵引汞团 · 点击激起一圈涟漪</div>
+<div class="meta"><div><b>CANVAS 2D</b> · 0 EXTERNAL ASSETS</div><div>METABALL SHADING · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  let W = 1, H = 1, DPR = 1, ow = 1, oh = 1, off, offCtx, img, field, blobs = [], pulses = [];
+  const P = { x: -1, y: -1, on: false };
+
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ow = Math.min(210, Math.max(120, Math.round(W / 6)));
+    oh = Math.max(70, Math.round(ow * H / W));
+    off = document.createElement('canvas'); off.width = ow; off.height = oh;
+    offCtx = off.getContext('2d');
+    img = offCtx.createImageData(ow, oh);
+    field = new Float32Array(ow * oh);
+    initBlobs();
+  }
+  function initBlobs() {
+    blobs = [];
+    const n = W < 600 ? 5 : 6;
+    for (let i = 0; i < n; i++) {
+      blobs.push({
+        ax: 0.5 + ((i % 3) - 1) * 0.115, ay: 0.50 + ((i >> 1) - 1) * 0.105,
+        ph: (i * 1.618) % TAU, sp: 0.9 + i * 0.13,
+        r: 0.088 + (i % 3) * 0.018
+      });
+    }
+  }
+
+  function frame(now) {
+    const t = reduce ? 1.6 : now / 1000;
+    const mn = Math.min(ow, oh);
+    // 背景（低亮暖黑 + 中心微亮）
+    const g = ctx.createRadialGradient(W * .5, H * .48, 0, W * .5, H * .48, Math.max(W, H) * .72);
+    g.addColorStop(0, '#17140f'); g.addColorStop(.55, '#0c0a08'); g.addColorStop(1, '#050404');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // 6 个汞球的低分辨率位置与半径
+    const bx = new Float32Array(blobs.length), by = new Float32Array(blobs.length), br = new Float32Array(blobs.length);
+    for (let i = 0; i < blobs.length; i++) {
+      const b = blobs[i];
+      let x = (b.ax + Math.sin(t * 0.31 * b.sp + b.ph) * 0.075) * ow;
+      let y = (b.ay + Math.cos(t * 0.24 * b.sp + b.ph * 1.7) * 0.065) * oh;
+      if (P.on) {
+        const dx = P.x * ow - x, dy = P.y * oh - y, d = Math.hypot(dx, dy);
+        const pull = Math.exp(-d * d / (mn * mn * 0.09)) * 0.36;
+        x += dx * pull; y += dy * pull;
+      }
+      bx[i] = x; by[i] = y; br[i] = b.r * mn * (1 + 0.06 * Math.sin(t * 1.1 + i));
+    }
+    field.fill(0);
+    for (let i = 0; i < blobs.length; i++) {
+      const r2 = br[i] * br[i], x0 = bx[i], y0 = by[i];
+      for (let py = 0; py < oh; py++) {
+        const dy = py - y0, dy2 = dy * dy, row = py * ow;
+        for (let px = 0; px < ow; px++) {
+          const dx = px - x0;
+          field[row + px] += r2 / (dx * dx + dy2 + 0.5);
+        }
+      }
+    }
+    const d = img.data;
+    for (let py = 0; py < oh; py++) {
+      for (let px = 0; px < ow; px++) {
+        const i = py * ow + px, o = i * 4, f = field[i];
+        if (f <= 1.0) { d[o + 3] = 0; continue; }
+        const xm = px > 0 ? field[i - 1] : f, xp = px < ow - 1 ? field[i + 1] : f;
+        const ym = py > 0 ? field[i - ow] : f, yp = py < oh - 1 ? field[i + ow] : f;
+        let nx = -(xp - xm) * 3.2, ny = -(yp - ym) * 3.2, nz = 1;
+        const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+        const Lx = -0.44, Ly = -0.66, Lz = 0.61;
+        let diff = Math.max(0, nx * Lx + ny * Ly + nz * Lz);
+        let hx = Lx, hy = Ly, hz = Lz + 1; const hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
+        const spec = Math.pow(Math.max(0, nx * hx + ny * hy + nz * hz), 34);
+        const env = Math.min(1, Math.max(0, ny * 0.5 + 0.5));
+        const sh = 0.42 + 0.8 * diff;
+        const er = 40 + env * 150, eg = 34 + env * 136, eb = 28 + env * 118;
+        let R = er * sh + spec * 235, G = eg * sh + spec * 220, B = eb * sh + spec * 196;
+        // 边缘琥珀反光（只在液面边缘一圈）
+        const rim = Math.pow(Math.max(0, 1 - nz), 3) * 0.55;
+        R += rim * 96; G += rim * 60; B += rim * 26;
+        const a = Math.min(1, (f - 1.0) * 14) * 255;
+        d[o] = Math.min(255, R); d[o + 1] = Math.min(255, G); d[o + 2] = Math.min(255, B); d[o + 3] = a;
+      }
+    }
+    offCtx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(off, 0, 0, W, H);
+
+    // 点击涟漪：小而贴主体，0.9 秒消散
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const p = pulses[i]; p.age += reduce ? 0.016 : 1 / 60;
+      const k = p.age / 0.9; if (k >= 1) { pulses.splice(i, 1); continue; }
+      const rad = 10 + k * 46;
+      ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, TAU);
+      ctx.strokeStyle = `rgba(214,162,108,${(1 - k) * (1 - k) * 0.5})`;
+      ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    if (!reduce) requestAnimationFrame(frame);
+  }
+
+  addEventListener('resize', () => { resize(); if (reduce) frame(0); });
+  cv.addEventListener('pointermove', e => { P.x = e.clientX / W; P.y = e.clientY / H; P.on = true; });
+  cv.addEventListener('pointerleave', () => { P.on = false; });
+  cv.addEventListener('pointerdown', e => {
+    pulses.push({ x: e.clientX, y: e.clientY, age: 0 });
+    if (pulses.length > 4) pulses.shift();
+    if (reduce) frame(0);
+  });
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
