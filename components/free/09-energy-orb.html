@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>星核 · 分层能量球 — 衍界工坊原创重制</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#04070a;color:#eef4ef;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .veil{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(125% 100% at 50% 46%, transparent 50%, rgba(2,4,7,.76) 100%),
+               linear-gradient(180deg, rgba(3,6,9,.62) 0%, transparent 22%, transparent 78%, rgba(3,6,9,.70) 100%)}
+  header{position:fixed;left:clamp(20px,4vw,56px);top:clamp(20px,4vh,44px);pointer-events:none;z-index:2}
+  .eyebrow{font-size:10px;letter-spacing:.34em;color:rgba(155,227,207,.62);text-transform:uppercase}
+  h1{margin-top:12px;font-size:clamp(30px,4.4vw,58px);font-weight:300;letter-spacing:.08em;line-height:1;color:#eef4ef}
+  h1 em{font-style:normal;color:#9be3cf;font-weight:200}
+  .sub{margin-top:12px;font-size:12px;letter-spacing:.26em;color:rgba(238,244,239,.46);text-transform:uppercase}
+  .meta{position:fixed;right:clamp(18px,3.6vw,52px);bottom:clamp(18px,3.6vh,40px);z-index:2;text-align:right;
+    font-size:10px;letter-spacing:.24em;color:rgba(238,244,239,.38);line-height:1.9;pointer-events:none;text-transform:uppercase}
+  .meta b{font-weight:500;color:rgba(155,227,207,.72)}
+  .hint{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(18px,3.6vh,40px);z-index:2;font-size:10px;letter-spacing:.22em;
+    color:rgba(238,244,239,.36);pointer-events:none}
+  .hint i{display:inline-block;width:22px;height:1px;background:rgba(155,227,207,.6);vertical-align:middle;margin-right:10px}
+  @media (max-width:600px){.sub{font-size:10px;letter-spacing:.2em}.meta{display:none}.hint{bottom:24px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="eyebrow">YANJIE ORIGINAL · BATCH 02 · NO.09</div>
+  <h1>星核<em> · </em>分层能量球</h1>
+  <div class="sub">Stellar Core — Layered Orb · WebGL</div>
+</header>
+<div class="hint"><i></i>移动指针转动球体 · 点击释放一次能量波</div>
+<div class="meta"><div><b>WEBGL</b> · 0 EXTERNAL ASSETS</div><div class="long">ORIGINAL ORB SHADER · 2026</div></div>
+<script>
+(() => {
+  'use strict';
+  const cv = document.getElementById('c');
+  const gl = cv.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) return;
+  const VS = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+  const FS = `
+  precision highp float;
+  uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse; uniform float uPulse; uniform float uPulseT;
+  float hash(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(p.x * p.y); }
+  float vnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    float a = hash(i), b = hash(i + vec2(1.,0.)), c = hash(i + vec2(0.,1.)), d = hash(i + vec2(1.,1.));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  float fbm(vec2 p){
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 4; i++){ s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
+    return s;
+  }
+  // 椭圆距离的可用近似（iq）：让轨道环线宽在不同角度基本等宽
+  float sdEllipse(vec2 p, vec2 ab){
+    float k0 = length(p / ab);
+    float k1 = length(p / (ab * ab));
+    return k0 * (k0 - 1.0) / max(k1, 1e-5);
+  }
+  void main(){
+    float mn = min(uRes.x, uRes.y);
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / mn;
+    vec2 m = (uMouse - 0.5 * uRes) / mn;
+    float t = uTime;
+    // 深空背景 + 一点星云粒子
+    float bg = exp(-dot(uv, uv) * 2.6);
+    vec3 col = mix(vec3(0.018, 0.016, 0.026), vec3(0.048, 0.044, 0.108), bg);
+    float neb = fbm(uv * 2.3 + vec2(t * 0.02, -t * 0.014));
+    col += vec3(0.090, 0.082, 0.190) * smoothstep(0.45, 0.85, neb) * 0.34;
+    float stars = step(0.9965, hash(floor(gl_FragCoord.xy)));
+    col += vec3(0.68, 0.66, 0.82) * stars * 0.20;
+
+    vec2 c = vec2(0.0, 0.01);
+    vec2 q = uv - c;
+    float R = 0.285;
+    float r = length(q);
+
+    // 外圈柔光（球体从暗背景里“浮”出来）
+    col += vec3(0.24, 0.22, 0.52) * exp(-max(r - R, 0.0) * 20.0) * (0.14 + 0.04 * sin(t * 1.4));
+
+    // 轨道环：倾斜椭圆，前半亮 / 后半暗
+    float tilt = -0.30 + m.y * 0.22;
+    float ct = cos(tilt), st = sin(tilt);
+    vec2 qr = vec2(ct * q.x - st * q.y, st * q.x + ct * q.y);
+    float ed = abs(sdEllipse(qr, vec2(0.46, 0.148)));
+    float ringLine = 1.0 - smoothstep(0.0, 0.0036, ed);
+    float behind = smoothstep(-0.02, 0.07, qr.y);
+    col += vec3(0.58, 0.57, 0.86) * ringLine * mix(0.56, 0.12, behind);
+    // 轨道上的卫星光点（后半暗）
+    float ang = t * 0.80 + 0.6;
+    vec2 sp = vec2(0.46 * cos(ang), 0.148 * sin(ang));
+    vec2 sw = c + vec2(ct * sp.x + st * sp.y, -st * sp.x + ct * sp.y);
+    float sd2 = length(uv - sw);
+    float satFront = mix(1.0, 0.30, smoothstep(-0.01, 0.03, sp.y));
+    col += vec3(0.94, 0.74, 0.46) * (exp(-sd2 * sd2 * 3200.0) * 1.15 + exp(-sd2 * sd2 * 190.0) * 0.20) * satFront;
+
+    // 球体
+    float z2 = max(0.0, R * R - r * r);
+    vec3 n0 = vec3(q / R, sqrt(z2) / R);
+    vec3 nr = n0;
+    float yaw = t * 0.22 + m.x * 1.5;
+    float pit = -0.26 + m.y * 0.9;
+    float cy = cos(yaw), sy = sin(yaw);
+    nr = vec3(cy * nr.x + sy * nr.z, nr.y, -sy * nr.x + cy * nr.z);
+    float cpt = cos(pit), spt = sin(pit);
+    nr = vec3(nr.x, cpt * nr.y - spt * nr.z, spt * nr.y + cpt * nr.z);
+    float lat = asin(clamp(nr.y, -1.0, 1.0));
+    float lon = atan(nr.z, nr.x);
+    float n1 = fbm(vec2(nr.x * 2.4 + nr.y * 1.1, nr.z * 2.4 + t * 0.06));
+    float n2 = fbm(vec2(nr.z * 3.4 - t * 0.05, nr.y * 2.6 + nr.x));
+    // 分层：纬线环带 + 经线网，都用 cos 的高次幂出细线（解析、不依赖分辨率）
+    float latL = pow(0.5 + 0.5 * cos(lat * 26.0 + 0.8 * sin(lon * 3.0 + t * 0.35)), 22.0);
+    float lonL = pow(0.5 + 0.5 * cos(lon * 18.0 + 0.6 * sin(lat * 6.0 - t * 0.30)), 30.0);
+    float layer = max(latL, lonL * 0.52);
+    vec3 base = mix(vec3(0.030, 0.028, 0.068), vec3(0.090, 0.098, 0.270), smoothstep(0.22, 0.80, n1));
+    base += vec3(0.14, 0.15, 0.36) * smoothstep(0.55, 0.82, n2) * 0.50;
+    base += vec3(0.56, 0.56, 0.92) * layer * (0.24 + 0.52 * smoothstep(0.28, 0.80, n1));
+    // 几何法线做明暗与菲涅尔
+    float diff = clamp(dot(n0, normalize(vec3(-0.35, 0.55, 0.75))), 0.0, 1.0);
+    base *= 0.52 + 0.72 * diff;
+    float fres = pow(1.0 - clamp(n0.z, 0.0, 1.0), 2.4);
+    base += vec3(0.46, 0.46, 0.86) * fres * 0.74;
+    // 球心能量核（暖金，透过球体微微发光）
+    float core = exp(-r * r * 70.0) * 0.85 + exp(-r * r * 24.0) * 0.28;
+    base += vec3(1.0, 0.86, 0.66) * core * 0.52;
+    // 高光
+    vec3 hv = normalize(normalize(vec3(-0.35, 0.55, 0.75)) + vec3(0.0, 0.0, 1.0));
+    base += vec3(0.86, 0.88, 1.0) * pow(max(dot(n0, hv), 0.0), 46.0) * 0.42;
+    // 球体边缘暗环：让球更像玻璃壳体而不是平贴圆
+    float rim = smoothstep(R - 0.030, R - 0.004, r);
+    base *= 1.0 - rim * 0.35;
+
+    float inside = 1.0 - smoothstep(R - 0.004, R + 0.005, r);
+    col = mix(col, base, inside);
+
+    // 点击反馈：只在球面内收束的一道细环（不外溢、不整屏闪白）
+    if (uPulse > 0.001){
+      float front = r - (R - uPulseT * 0.30);
+      col += vec3(0.72, 0.72, 1.0) * exp(-front * front * 1300.0) * uPulse * 0.26 * inside;
+      col *= 1.0 + inside * uPulse * 0.09;
+    }
+    // 指针微光点
+    float dm = length(uv - m);
+    col += vec3(0.95, 0.86, 0.68) * exp(-dm * dm * 3200.0) * 0.20;
+
+    float vig = smoothstep(1.30, 0.30, length(uv));
+    col *= 0.76 + 0.24 * vig;
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+  function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {}; ['uRes', 'uTime', 'uMouse', 'uPulse', 'uPulseT'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  let W = 1, H = 1, DPR = 1;
+  const mouse = { x: innerWidth * .56, y: innerHeight * .46, tx: innerWidth * .56, ty: innerHeight * .46 };
+  let pulse = 0, pulseT = 0;
+  function resize() {
+    DPR = Math.min(devicePixelRatio || 1, 1.75);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    gl.viewport(0, 0, cv.width, cv.height);
+  }
+  addEventListener('resize', resize, { passive: true }); resize();
+  addEventListener('pointermove', e => { mouse.tx = e.clientX; mouse.ty = e.clientY; }, { passive: true });
+  addEventListener('pointerdown', e => { mouse.tx = mouse.x = e.clientX; mouse.ty = mouse.y = e.clientY; pulse = 1; pulseT = 0; });
+  let last = performance.now(), t = 0;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+    mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 5);
+    mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 5);
+    if (pulse > 0) { pulseT += dt; pulse = Math.max(0, 1 - pulseT / 1.1); }
+    gl.uniform2f(U.uRes, cv.width, cv.height);
+    gl.uniform1f(U.uTime, t);
+    gl.uniform2f(U.uMouse, mouse.x * DPR, (H - mouse.y) * DPR);
+    gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uPulseT, pulseT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
