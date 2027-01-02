@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>苔玉勾选 · Spring Check（原创变体）</title>
+<!--
+  原创变体：Spring Check（弹簧复选）
+  仅参考公开演示的交互机制（弹簧填满框、勾选、划线、文字变淡），
+  结构、配色、材质、代码均为从零原创，不包含参考站源码或素材。
+  交互实测：按压 0.91；填充弹簧峰值 1.20（约 166ms）后 600ms 停稳；
+  勾 100ms 画出、删除线 100ms 展开、文字 120ms 淡到 0.55。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    background:var(--host-bg,transparent);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    color:#22352b;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg,transparent);
+  }
+  .checklist{display:flex;flex-direction:column;align-items:flex-start;gap:10px;width:min(308px,calc(100vw - 40px));}
+
+  .row{
+    position:relative;display:flex;align-items:center;gap:12px;
+    width:100%;height:44px;padding:0 16px 0 11px;
+    border:1px solid rgba(255,255,255,.78);
+    border-radius:14px;
+    background:linear-gradient(180deg,#d2e2d5 0%,#b7d0bf 100%);
+    box-shadow:
+      0 10px 18px -12px rgba(31,46,38,.48),
+      0 3px 6px -3px rgba(31,46,38,.28),
+      inset 0 1px 0 rgba(255,255,255,.90),
+      inset 0 -1px 0 rgba(50,82,66,.18);
+    color:#22352b;font:inherit;text-align:left;cursor:pointer;
+    outline:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+    user-select:none;-webkit-user-select:none;
+    transition:background .28s ease,box-shadow .28s ease;
+  }
+  .row:hover{background:linear-gradient(180deg,#e0ece3 0%,#c9dccd 100%);}
+  .row[aria-checked="true"]{
+    background:linear-gradient(180deg,#edf4ee 0%,#d9e7dc 100%);
+  }
+  .row:focus-visible{outline:2px solid rgba(63,146,113,.95);outline-offset:4px;}
+  .row::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.20) 50%,transparent 65%);
+    background-size:220% 100%;background-position:120% 0;
+    animation:cardSheen 6.4s ease-in-out infinite;
+  }
+  @keyframes cardSheen{
+    0%,72%{background-position:120% 0;opacity:.0}
+    78%{opacity:.55}
+    92%,100%{background-position:-60% 0;opacity:0}
+  }
+
+  .press{
+    display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+    transform-origin:center;
+    transition:transform .14s cubic-bezier(.23,1,.32,1);
+    will-change:transform;
+  }
+  .row.pressing .press{transform:scale(.91);}
+
+  .box{
+    position:relative;width:28px;height:28px;border-radius:9px;
+    transform-origin:center;will-change:transform;
+    background:conic-gradient(from 212deg,
+      #fbf8ee 0deg,#c9d7cb 42deg,#61796b 108deg,#27382f 172deg,
+      #dce7dc 236deg,#8fa796 292deg,#40564a 338deg,#fbf8ee 360deg);
+    box-shadow:
+      0 5px 8px -5px rgba(23,38,31,.62),
+      0 1.5px 3px rgba(23,38,31,.28),
+      0 0 0 .5px rgba(255,252,244,.7),
+      inset 0 1px 1px rgba(255,255,255,.72);
+  }
+  .row[aria-checked="true"] .box{
+    box-shadow:
+      0 6px 10px -5px rgba(21,48,37,.58),
+      0 1.5px 3px rgba(21,48,37,.30),
+      0 0 0 .5px rgba(255,252,244,.74),
+      0 0 16px -4px rgba(63,146,113,.46),
+      inset 0 1px 1px rgba(255,255,255,.78);
+  }
+  .well{
+    position:absolute;inset:2px;border-radius:7px;overflow:hidden;
+    background:
+      radial-gradient(120% 100% at 24% 12%,rgba(137,196,166,.18),transparent 44%),
+      linear-gradient(180deg,#22342c 0%,#13221b 48%,#0a1410 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.16),
+      inset 0 0 0 1px rgba(0,0,0,.56),
+      inset 0 -7px 10px rgba(0,0,0,.56),
+      inset 0 5px 8px rgba(0,0,0,.32);
+  }
+  .well::after{
+    content:"";position:absolute;top:-20%;left:0;width:50%;height:140%;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.34),transparent);
+    transform:translateX(-160%) skewX(-18deg);
+    animation:wellGlint 5.6s ease-in-out infinite;
+    pointer-events:none;
+  }
+  @keyframes wellGlint{
+    0%,66%{transform:translateX(-160%) skewX(-18deg);opacity:0}
+    72%{opacity:.55}
+    86%,100%{transform:translateX(260%) skewX(-18deg);opacity:0}
+  }
+  .fill{
+    position:absolute;inset:0;border-radius:5px;will-change:transform;
+    transform:scale(0);transform-origin:center;
+    background:
+      radial-gradient(120% 80% at 26% 8%,rgba(255,255,255,.55),transparent 44%),
+      linear-gradient(180deg,#8cc9a5 0%,#58a582 36%,#347a5e 74%,#235b45 100%);
+    box-shadow:inset 0 0 0 .6px rgba(255,255,255,.20);
+  }
+  .tick{
+    position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);
+    overflow:visible;pointer-events:none;
+    filter:drop-shadow(0 1px 1px rgba(11,32,23,.50));
+  }
+  .tick path{
+    fill:none;stroke:#f8f4e8;stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:1;stroke-dashoffset:1;
+  }
+
+  .label{position:relative;display:inline-flex;align-items:center;min-width:0;flex:0 1 auto;}
+  .word{
+    position:relative;z-index:1;font-size:16px;font-weight:600;line-height:20px;
+    letter-spacing:.005em;white-space:nowrap;color:#22352b;
+    opacity:1;will-change:opacity;
+  }
+  .rule{
+    position:absolute;left:-2px;right:-2px;top:50%;height:1.5px;border-radius:2px;
+    background:rgba(31,46,38,.52);
+    transform:scaleX(0);transform-origin:left center;will-change:transform;
+    pointer-events:none;
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .row::after,.well::after{animation:none;display:none}
+    .press{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="checklist" role="group" aria-label="Launch checklist">
+    <button type="button" class="row" role="checkbox" aria-checked="false">
+      <span class="press"><span class="box"><span class="well"><span class="fill"></span></span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5.2 12.8 L9.6 17.1 L18.9 7.4"/></svg></span></span>
+      <span class="label"><span class="word">Ship the build</span><span class="rule" aria-hidden="true"></span></span>
+    </button>
+    <button type="button" class="row" role="checkbox" aria-checked="false">
+      <span class="press"><span class="box"><span class="well"><span class="fill"></span></span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5.2 12.8 L9.6 17.1 L18.9 7.4"/></svg></span></span>
+      <span class="label"><span class="word">Update the changelog</span><span class="rule" aria-hidden="true"></span></span>
+    </button>
+    <button type="button" class="row" role="checkbox" aria-checked="true">
+      <span class="press"><span class="box"><span class="well"><span class="fill"></span></span><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5.2 12.8 L9.6 17.1 L18.9 7.4"/></svg></span></span>
+      <span class="label"><span class="word">Book the launch call</span><span class="rule" aria-hidden="true"></span></span>
+    </button>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const W = 21.2, Z = 0.456, K = W * W, C = 2 * Z * W;
+  const rows = [];
+  let loopOn = false, lastT = 0;
+
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  function renderRow(r) {
+    const x = r.spr.x;
+    const fillScale = Math.abs(x);
+    const boxScale = 1 + Math.max(0, x - 1) * 0.33;
+    r.fill.style.transform = `scale(${fillScale.toFixed(4)})`;
+    r.box.style.transform = `scale(${boxScale.toFixed(4)})`;
+    r.tick.style.strokeDashoffset = String((1 - r.tickP).toFixed(4));
+    r.rule.style.transform = `scaleX(${r.ruleP.toFixed(4)})`;
+    r.word.style.opacity = String((1 - 0.45 * r.wordP).toFixed(4));
+  }
+
+  function initRow(el) {
+    const r = {
+      el,
+      press: el.querySelector('.press'),
+      box: el.querySelector('.box'),
+      fill: el.querySelector('.fill'),
+      tick: el.querySelector('.tick path'),
+      rule: el.querySelector('.rule'),
+      word: el.querySelector('.word'),
+      spr: { x: el.getAttribute('aria-checked') === 'true' ? 1 : 0, v: 0, target: 0, active: false },
+      tickP: el.getAttribute('aria-checked') === 'true' ? 1 : 0,
+      ruleP: el.getAttribute('aria-checked') === 'true' ? 1 : 0,
+      wordP: el.getAttribute('aria-checked') === 'true' ? 1 : 0,
+      tw: null,
+      pressing: false,
+    };
+    r.spr.target = r.spr.x;
+    renderRow(r);
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      r.pressing = true;
+      el.classList.add('pressing');
+    });
+    const endPress = () => { r.pressing = false; el.classList.remove('pressing'); };
+    el.addEventListener('pointerup', endPress);
+    el.addEventListener('pointercancel', endPress);
+    el.addEventListener('pointerleave', () => { if (r.pressing) endPress(); });
+
+    el.addEventListener('click', () => {
+      const on = el.getAttribute('aria-checked') !== 'true';
+      el.setAttribute('aria-checked', on ? 'true' : 'false');
+      r.spr.target = on ? 1 : 0;
+      r.spr.active = true;
+      r.tw = {
+        t0: performance.now(),
+        on,
+        tickFrom: r.tickP, ruleFrom: r.ruleP, wordFrom: r.wordP,
+      };
+      if (REDUCED) {
+        r.spr.x = r.spr.target; r.spr.v = 0; r.spr.active = false;
+        r.tickP = r.ruleP = r.wordP = on ? 1 : 0; r.tw = null;
+        renderRow(r);
+        return;
+      }
+      kick();
+    });
+    rows.push(r);
+  }
+
+  function advanceRow(r, dt, t) {
+    if (r.spr.active) {
+      const steps = Math.max(1, Math.ceil(dt / 0.004));
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        const a = K * (r.spr.target - r.spr.x) - C * r.spr.v;
+        r.spr.v += a * h; r.spr.x += r.spr.v * h;
+      }
+      if (Math.abs(r.spr.target - r.spr.x) < 0.0008 && Math.abs(r.spr.v) < 0.006) {
+        r.spr.x = r.spr.target; r.spr.v = 0; r.spr.active = false;
+      }
+    }
+    if (r.tw) {
+      const el = t - r.tw.t0;
+      const tw = r.tw;
+      if (tw.on) {
+        r.tickP = lerp(tw.tickFrom, 1, clamp((el - 35) / 80));
+        r.ruleP = lerp(tw.ruleFrom, 1, clamp((el - 22) / 82));
+        r.wordP = lerp(tw.wordFrom, 1, clamp(el / 130));
+      } else {
+        r.tickP = lerp(tw.tickFrom, 0, clamp(el / 80));
+        r.ruleP = lerp(tw.ruleFrom, 0, clamp(el / 100));
+        r.wordP = lerp(tw.wordFrom, 0, clamp(el / 125));
+      }
+      if (el > 160) r.tw = null;
+    }
+    renderRow(r);
+  }
+
+  function frame(t) {
+    const dt = Math.min(0.033, lastT ? (t - lastT) / 1000 : 0.016);
+    lastT = t;
+    let any = false;
+    for (const r of rows) {
+      if (r.spr.active || r.tw) { advanceRow(r, dt, t); any = true; }
+    }
+    if (any) requestAnimationFrame(frame);
+    else { loopOn = false; lastT = 0; }
+  }
+  function kick() {
+    if (loopOn) return;
+    loopOn = true; lastT = 0; requestAnimationFrame(frame);
+  }
+
+  document.querySelectorAll('.row').forEach(initRow);
+})();
+</script>
+</body>
+</html>

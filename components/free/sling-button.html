@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>弹弓发送 · Sling Button（原创变体）</title>
+<!--
+  原创变体：Sling Button（弹弓发送）
+  仅参考公开演示的交互机制：56px 圆形按钮按住往外拖有橡皮筋阻尼（拖 70 约走 49，
+  上限约 72px），箭头转向、张力弧与橡皮筋随拉力变亮；松手未过阈值弹回，
+  过阈值（约 52px）带一次回弹归位 + 尘点朝拉力反方向喷出 + 短暂“已发送”；
+  Enter/单击为轻按发送。材质、文案、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --ivory:#f8f0e2;
+    --brass:#c89e68;
+    --brass-hot:#f0c78c;
+    --well:#2b231e;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .sling-wrap{position:relative;display:flex;flex-direction:column;align-items:center}
+  .sling{position:relative;width:56px;height:56px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+  .sling__fx{position:absolute;left:-24px;top:-24px;width:104px;height:104px;overflow:visible;pointer-events:none;z-index:1}
+  .sling__well{fill:#2b231e;stroke:rgba(200,158,104,.5);stroke-width:1;filter:drop-shadow(0 8px 10px rgba(44,30,20,.28))}
+  .sling__arc{fill:none;stroke:var(--brass);stroke-width:2;stroke-linecap:round;opacity:0}
+  .sling__band{fill:none;stroke:rgba(123,92,60,.62);stroke-width:3.2;stroke-linecap:round}
+  .sling__band--hot{stroke:var(--brass-hot);stroke-width:3.2;opacity:0}
+  .sling__dot{
+    position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#f4d7ae,var(--brass) 72%);
+    opacity:0;pointer-events:none;z-index:2;will-change:transform,opacity;
+    box-shadow:0 2px 4px rgba(44,30,20,.25);
+  }
+  .sling__move{position:absolute;left:0;top:0;width:56px;height:56px;z-index:3;will-change:transform}
+  .pad{
+    display:block;width:56px;height:56px;padding:0;margin:0;border:0;border-radius:50%;
+    background:none;cursor:grab;outline:none;touch-action:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .pad:active{cursor:grabbing}
+  .sling.is-drag .pad{cursor:grabbing}
+  .pad:focus-visible .face{box-shadow:0 0 0 3px var(--host-bg),0 0 0 5px rgba(200,158,104,.98),0 10px 14px -8px rgba(44,30,20,.5)}
+  .face{
+    position:relative;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;
+    background:
+      radial-gradient(110% 120% at 30% 12%,#fffdf8 0%,rgba(255,253,248,0) 54%),
+      linear-gradient(180deg,#fffaf0 0%,#f3e7d4 58%,#e4d2b8 100%);
+    box-shadow:
+      0 12px 16px -10px rgba(44,30,20,.55),
+      0 4px 6px -4px rgba(44,30,20,.38),
+      0 0 0 1px rgba(160,124,82,.42),
+      inset 0 1px 0 rgba(255,255,255,.96),
+      inset 0 -2px 3px rgba(146,106,66,.22);
+    transform-origin:center;will-change:transform;
+    transition:transform .18s cubic-bezier(.23,1,.32,1),box-shadow .18s ease;
+  }
+  .face::after{
+    content:"";position:absolute;inset:3px;border-radius:50%;pointer-events:none;
+    background:linear-gradient(128deg,rgba(255,255,255,0) 38%,rgba(255,255,255,.55) 49%,rgba(255,255,255,0) 60%);
+    background-size:240% 100%;background-position:130% 0;mix-blend-mode:screen;
+    animation:glint 7.2s ease-in-out infinite;opacity:.7;
+  }
+  @keyframes glint{0%,30%{background-position:130% 0}70%,100%{background-position:-45% 0}}
+  .sling.is-drag .face{transition:none}
+  .icon{display:grid;place-items:center;width:24px;height:24px;color:var(--ink);will-change:transform}
+  .icon svg{display:block;width:22px;height:22px}
+  .msg{position:absolute;left:50%;top:calc(100% + 14px);transform:translateX(-50%);width:264px;height:18px;text-align:center;font-size:12px;letter-spacing:.02em;line-height:18px}
+  .msg span{position:absolute;left:0;right:0;top:0}
+  .sent{color:#3f6b4d;font-weight:700;letter-spacing:.06em;opacity:0;transform:translateY(3px);transition:opacity .12s ease,transform .18s cubic-bezier(.23,1,.32,1)}
+  .msg.is-sending .sent{opacity:1;transform:none;transition:opacity .16s ease .1s,transform .2s cubic-bezier(.23,1,.32,1) .1s}
+  @media (hover:hover) and (pointer:fine){
+    .pad:hover .face{box-shadow:0 14px 18px -10px rgba(44,30,20,.58),0 5px 8px -4px rgba(44,30,20,.38),0 0 0 1px rgba(180,138,90,.55),inset 0 1px 0 rgba(255,255,255,.98),inset 0 -2px 3px rgba(146,106,66,.22)}
+  }
+  @media (max-width:420px){.msg{width:250px}}
+  @media (prefers-reduced-motion:reduce){
+    .face::after{animation:none;display:none}
+    .face,.msg span{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="sling-wrap">
+    <div class="sling" id="sling">
+      <svg class="sling__fx" viewBox="-52 -52 104 104" aria-hidden="true">
+        <circle class="sling__well" r="44"/>
+        <circle class="sling__arc" id="arc" r="44" pathLength="1" stroke-dasharray="0 1" transform="rotate(-90)"/>
+        <path class="sling__band" id="band" d="M0 0L0 0"/>
+        <path class="sling__band sling__band--hot" id="bandHot" d="M0 0L0 0"/>
+      </svg>
+      <span class="sling__dot"></span><span class="sling__dot"></span><span class="sling__dot"></span><span class="sling__dot"></span>
+      <span class="sling__dot"></span><span class="sling__dot"></span><span class="sling__dot"></span><span class="sling__dot"></span>
+      <span class="sling__dot"></span><span class="sling__dot"></span><span class="sling__dot"></span><span class="sling__dot"></span>
+      <span class="sling__dot"></span><span class="sling__dot"></span>
+      <span class="sling__move" id="move">
+        <button type="button" class="pad" id="pad" aria-label="发射，按住拖走再松开发射，或按回车">
+          <span class="face" id="face">
+            <span class="icon" id="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5.5V19"/><path d="M18 11c0 0-4.4-6-6-6s-6 6-6 6"/>
+              </svg>
+            </span>
+          </span>
+        </button>
+      </span>
+    </div>
+    <div class="msg" id="msg">
+      <span class="sent" id="sent">已发送</span>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const MAX = 72, THRESH = 52, DAMP = 0.7;
+  const sling = document.getElementById('sling');
+  const pad = document.getElementById('pad');
+  const move = document.getElementById('move');
+  const face = document.getElementById('face');
+  const icon = document.getElementById('icon');
+  const band = document.getElementById('band');
+  const bandHot = document.getElementById('bandHot');
+  const arc = document.getElementById('arc');
+  const msg = document.getElementById('msg');
+  const dots = [...sling.querySelectorAll('.sling__dot')];
+
+  let active = false, moved = false, pointerId = -1, sx = 0, sy = 0;
+  let ox = 0, oy = 0, lastX = 0, lastY = 0;      // 当前显示偏移（已阻尼）
+  let springRaf = 0, toastTimer = 0, swallowClick = false;
+  let dotAnims = [];
+
+  function paint(x, y, withIcon) {
+    ox = x; oy = y;
+    move.style.transform = 'translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,0)';
+    const r = Math.hypot(x, y);
+    band.setAttribute('d', 'M0 0L' + x.toFixed(2) + ' ' + y.toFixed(2));
+    bandHot.setAttribute('d', 'M0 0L' + x.toFixed(2) + ' ' + y.toFixed(2));
+    bandHot.style.opacity = Math.min(1, r / 50).toFixed(3);
+    const ar = 44 + Math.min(12, r * 0.18);
+    arc.setAttribute('r', ar.toFixed(2));
+    arc.style.opacity = r > 2 ? Math.min(1, r / 30).toFixed(3) : '0';
+    arc.setAttribute('stroke-dasharray', Math.min(1, r / 72).toFixed(3) + ' 1');
+    face.style.transform = 'scale(' + (0.97 + Math.min(1, r / MAX) * 0.07).toFixed(4) + ')';
+    if (withIcon) {
+      if (r > 1.5) {
+        const deg = Math.atan2(y, x) * 180 / Math.PI + 270;
+        icon.style.transition = 'none';
+        icon.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
+      } else {
+        icon.style.transition = 'none';
+        icon.style.transform = 'rotate(0deg)';
+      }
+    }
+  }
+
+  function stopSpring() {
+    cancelAnimationFrame(springRaf);
+    springRaf = 0;
+  }
+  function springBack() {
+    stopSpring();
+    // 回弹：ω=26、ζ=.30，带一次反向过冲后停稳（约 400ms）
+    const W = 26, Z = 0.30;
+    let x = ox, y = oy, vx = lastX, vy = lastY;
+    let last = performance.now();
+    // 松手速度限幅，避免甩得太远
+    vx = Math.max(-900, Math.min(900, vx));
+    vy = Math.max(-900, Math.min(900, vy));
+    icon.style.transition = 'transform 360ms cubic-bezier(.2,1.25,.35,1)';
+    icon.style.transform = 'rotate(0deg)';
+    function step(now) {
+      const dt = Math.min(0.032, (now - last) / 1000);
+      last = now;
+      const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        const ax = -W * W * x - 2 * Z * W * vx;
+        const ay = -W * W * y - 2 * Z * W * vy;
+        vx += ax * h; vy += ay * h;
+        x += vx * h; y += vy * h;
+      }
+      paint(x, y, false);
+      if (Math.hypot(x, y) < 0.06 && Math.hypot(vx, vy) < 0.8) {
+        paint(0, 0, false);
+        sling.classList.remove('is-drag');
+        face.style.transform = '';
+        icon.style.transition = '';
+        icon.style.transform = '';
+        band.style.opacity = '0';
+        springRaf = 0;
+        return;
+      }
+      springRaf = requestAnimationFrame(step);
+    }
+    springRaf = requestAnimationFrame(step);
+  }
+
+  function burst(pullX, pullY) {
+    // 尘点朝拉力反方向散射
+    dotAnims.forEach(a => { try { a.cancel(); } catch (e) {} });
+    dotAnims = [];
+    let dx = -pullX, dy = -pullY;
+    let len = Math.hypot(dx, dy);
+    if (len < 0.01) { dx = 0; dy = -1; len = 1; }
+    dx /= len; dy /= len;
+    const base = Math.atan2(dy, dx);
+    dots.forEach((dot, i) => {
+      const spread = (Math.random() - 0.5) * 1.25;
+      const ang = base + spread;
+      const dist = 54 + Math.random() * 62;
+      const delay = Math.random() * 26;
+      const dur = 460 + Math.random() * 240;
+      dot.style.opacity = '1';
+      const anim = dot.animate([
+        { transform: 'translate3d(0,0,0) scale(1)', opacity: 1 },
+        { transform: 'translate3d(' + (Math.cos(ang) * dist * 0.55).toFixed(1) + 'px,' + (Math.sin(ang) * dist * 0.55).toFixed(1) + 'px,0) scale(.68)', opacity: .85, offset: .55 },
+        { transform: 'translate3d(' + (Math.cos(ang) * dist).toFixed(1) + 'px,' + (Math.sin(ang) * dist).toFixed(1) + 'px,0) scale(.16)', opacity: 0 }
+      ], { duration: dur, delay: delay, easing: 'cubic-bezier(.15,.65,.3,1)', fill: 'forwards' });
+      dotAnims.push(anim);
+    });
+  }
+
+  function send(pullX, pullY) {
+    clearTimeout(toastTimer);
+    msg.classList.remove('is-dragging');
+    msg.classList.add('is-sending');
+    burst(pullX, pullY);
+    toastTimer = setTimeout(() => msg.classList.remove('is-sending'), 950);
+  }
+
+  function onDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    stopSpring();
+    active = true; moved = false; pointerId = e.pointerId;
+    sx = e.clientX; sy = e.clientY;
+    lastX = 0; lastY = 0;
+    ox = 0; oy = 0;
+    swallowClick = false;
+    paint(0, 0, true);
+    face.style.transform = 'scale(.97)';
+    icon.style.transition = 'none';
+    icon.style.transform = 'rotate(0deg)';
+    band.style.opacity = '1';
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+  function onMove(e) {
+    if (!active || e.pointerId !== pointerId) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    const raw = Math.hypot(dx, dy);
+    if (!moved && raw > 4) {
+      moved = true;
+      sling.classList.add('is-drag');
+      msg.classList.add('is-dragging');
+      try { pad.setPointerCapture(pointerId); } catch (err) {}
+    }
+    if (!moved) return;
+    e.preventDefault();
+    const eff = Math.min(MAX, raw * DAMP);
+    const ux = raw > 0 ? dx / raw : 0, uy = raw > 0 ? dy / raw : 0;
+    const nx = ux * eff, ny = uy * eff;
+    lastX = (nx - ox) * 60; lastY = (ny - oy) * 60;   // 粗估速度 px/s
+    paint(nx, ny, true);
+  }
+  function onUp(e) {
+    if (!active || (e && e.pointerId !== pointerId)) return;
+    active = false;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    try { pad.releasePointerCapture(pointerId); } catch (err) {}
+    const r = Math.hypot(ox, oy);
+    if (moved) {
+      swallowClick = true;
+      msg.classList.remove('is-dragging');
+      if (r >= THRESH) send(ox, oy);
+      springBack();
+      setTimeout(() => { swallowClick = false; }, 380);
+    } else {
+      // 轻点/键盘：交回 click 处理，这里只把按压态松开
+      msg.classList.remove('is-dragging');
+      face.style.transform = '';
+      band.style.opacity = '0';
+      sling.classList.remove('is-drag');
+    }
+  }
+  pad.addEventListener('pointerdown', onDown);
+  pad.addEventListener('click', e => {
+    if (swallowClick) { e.preventDefault(); return; }
+    // 轻点/键盘 Enter：轻按回弹 + 向上尘点 + 已发送
+    stopSpring();
+    ox = 0; oy = 0; lastX = 0; lastY = 0;
+    sling.classList.remove('is-drag');
+    face.style.transform = '';
+    icon.style.transition = '';
+    icon.style.transform = '';
+    face.animate([
+      { transform: 'scale(.95)' },
+      { transform: 'scale(1.04)', offset: .38 },
+      { transform: 'scale(1)' }
+    ], { duration: 330, easing: 'cubic-bezier(.25,.8,.25,1)' });
+    icon.animate([
+      { transform: 'rotate(0deg)' },
+      { transform: 'rotate(-16deg)', offset: .35 },
+      { transform: 'rotate(0deg)' }
+    ], { duration: 360, easing: 'cubic-bezier(.25,.8,.25,1)' });
+    send(0, 1.6);
+  });
+})();
+</script>
+</body>
+</html>

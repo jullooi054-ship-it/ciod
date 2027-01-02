@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>月阶评分 · Peek Rating（原创变体）</title>
+<!--
+  原创变体：Peek Rating（星级评分）
+  仅参考公开演示的交互机制：悬停星上浮 8px + 放大 1.15，左侧星按距离形成
+  -6.24 / -4.48 / -2.72px 的上浮波；tooltip 横滑并淡入；点击后气泡 180ms 淡出，
+  所有星 320ms 归位，被点中星 glyph 以 1.3 峰值弹一下（300ms）；再点同一颗清空。
+  结构、配色、材质、代码均为从零原创，不包含参考站源码或素材。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    background:var(--host-bg,transparent);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg,transparent);
+  }
+  .rating{
+    --gold:#f2c66d;
+    --moon:#fff8e4;
+    --idle:#525a66;
+    position:relative;width:245px;height:96px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .tip{
+    position:absolute;top:0;left:0;height:29px;padding:0 12px;
+    display:inline-flex;align-items:center;justify-content:center;
+    border-radius:10px;background:linear-gradient(180deg,#252c35,#1b2129);
+    color:var(--moon);font-size:12.5px;font-weight:600;letter-spacing:.02em;
+    white-space:nowrap;pointer-events:none;opacity:0;
+    box-shadow:
+      0 8px 16px -8px rgba(0,0,0,.65),
+      inset 0 1px 0 rgba(255,255,255,.12),
+      0 0 0 1px rgba(242,198,109,.14);
+    transition:transform .32s cubic-bezier(.23,1,.32,1),opacity .12s ease;
+    will-change:transform,opacity;z-index:4;
+  }
+  .stars{
+    position:absolute;left:0;bottom:0;display:flex;width:245px;height:48px;
+  }
+  .star{
+    position:relative;flex:0 0 49px;width:49px;height:48px;padding:0;border:0;
+    background:transparent;cursor:pointer;outline:none;
+    display:grid;place-items:center;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+    transform:translate3d(0,0,0) scale(1);
+    transition:transform .32s cubic-bezier(.23,1,.32,1);
+    will-change:transform;
+  }
+  .star:focus-visible{outline:2px solid rgba(242,198,109,.9);outline-offset:-2px;border-radius:12px;}
+  .star::before{
+    content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;
+    transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,rgba(242,198,109,.34),rgba(242,198,109,0) 68%);
+    opacity:0;transition:opacity .16s ease;
+  }
+  .star[data-lit="true"]::before{
+    opacity:.55;animation:moonHalo 5.2s ease-in-out infinite alternate;
+  }
+  @keyframes moonHalo{from{opacity:.38}to{opacity:.68}}
+
+  .glyph{
+    position:relative;z-index:1;width:40px;height:40px;display:grid;place-items:center;
+    color:var(--idle);transform-origin:50% 50%;
+    transition:color .16s ease,filter .16s ease;
+    filter:drop-shadow(0 0 0 rgba(242,198,109,0));
+  }
+  .star[data-lit="true"] .glyph{
+    color:var(--gold);
+    filter:drop-shadow(0 2px 4px rgba(242,198,109,.16));
+  }
+  .glyph svg{width:40px;height:40px;display:block;overflow:visible;}
+  .glyph path{fill:currentColor;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;}
+
+  @media (prefers-reduced-motion:reduce){
+    .star[data-lit="true"]::before{animation:none}
+    .star,.glyph,.tip{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="rating" role="radiogroup" aria-label="Rating">
+    <div class="tip" aria-hidden="true"><span class="tip-text"></span></div>
+    <div class="stars">
+      <button type="button" class="star" role="radio" aria-checked="false" aria-label="1 star, Poor" tabindex="-1" data-i="0">
+        <span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.86 5.86 6.46.94-4.67 4.55 1.10 6.43L12 17.34l-5.75 3.04 1.10-6.43L2.68 9.40l6.46-.94L12 2.6Z"/></svg></span>
+      </button>
+      <button type="button" class="star" role="radio" aria-checked="false" aria-label="2 stars, Fair" tabindex="-1" data-i="1">
+        <span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.86 5.86 6.46.94-4.67 4.55 1.10 6.43L12 17.34l-5.75 3.04 1.10-6.43L2.68 9.40l6.46-.94L12 2.6Z"/></svg></span>
+      </button>
+      <button type="button" class="star" role="radio" aria-checked="false" aria-label="3 stars, Good" tabindex="-1" data-i="2">
+        <span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.86 5.86 6.46.94-4.67 4.55 1.10 6.43L12 17.34l-5.75 3.04 1.10-6.43L2.68 9.40l6.46-.94L12 2.6Z"/></svg></span>
+      </button>
+      <button type="button" class="star" role="radio" aria-checked="false" aria-label="4 stars, Great" tabindex="-1" data-i="3">
+        <span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.86 5.86 6.46.94-4.67 4.55 1.10 6.43L12 17.34l-5.75 3.04 1.10-6.43L2.68 9.40l6.46-.94L12 2.6Z"/></svg></span>
+      </button>
+      <button type="button" class="star" role="radio" aria-checked="false" aria-label="5 stars, Superb" tabindex="-1" data-i="4">
+        <span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.86 5.86 6.46.94-4.67 4.55 1.10 6.43L12 17.34l-5.75 3.04 1.10-6.43L2.68 9.40l6.46-.94L12 2.6Z"/></svg></span>
+      </button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.querySelector('.rating');
+  const stars = Array.from(root.querySelectorAll('.star'));
+  const tip = root.querySelector('.tip');
+  const tipText = root.querySelector('.tip-text');
+  const LABELS = ['Poor', 'Fair', 'Good', 'Great', 'Superb'];
+  const PITCH = 49, CENTER_OFF = 24.5, WIDTH = 245;
+  const LIFT = 8, MAGNIFY = 1.15, WAVE_STEP = 1.76;
+
+  let value = 3;        // 0..5
+  let hovered = null;   // index 0..4 or null
+  let suppress = null;  // index whose hover is muted after click until pointer leaves
+  let tipVisible = false;
+
+  function updateAria() {
+    stars.forEach((s, i) => {
+      const on = i === value - 1;
+      s.setAttribute('aria-checked', on ? 'true' : 'false');
+      s.tabIndex = (value === 0 ? i === 0 : on) ? 0 : -1;
+    });
+  }
+
+  function updateLit() {
+    const litCount = hovered != null ? hovered + 1 : value;
+    stars.forEach((s, i) => {
+      s.dataset.lit = i < litCount ? 'true' : 'false';
+    });
+  }
+
+  function updateLift() {
+    stars.forEach((s, i) => {
+      let ty = 0, sc = 1;
+      if (hovered != null) {
+        if (i === hovered) { ty = -LIFT; sc = MAGNIFY; }
+        else if (i < hovered) {
+          const d = hovered - i;
+          ty = -Math.max(0, LIFT - WAVE_STEP * d);
+        }
+      }
+      s.style.transform = `translate3d(0,${ty.toFixed(2)}px,0) scale(${sc})`;
+    });
+  }
+
+  function placeTip(i, jump) {
+    const label = LABELS[i];
+    tipText.textContent = label;
+    tip.style.transition = '';
+    const w = tip.offsetWidth;
+    const center = i * PITCH + CENTER_OFF;
+    const x = Math.min(WIDTH - w, Math.max(0, center - w / 2));
+    if (jump) {
+      tip.style.transition = 'none';
+      tip.style.transform = `translate3d(${x.toFixed(2)}px,0,0)`;
+      void tip.offsetWidth;
+      tip.style.transition = '';
+    } else {
+      tip.style.transform = `translate3d(${x.toFixed(2)}px,0,0)`;
+    }
+    tip.style.opacity = '1';
+    tipVisible = true;
+  }
+  function hideTip() {
+    tip.style.transition = 'transform .32s cubic-bezier(.23,1,.32,1),opacity .18s ease';
+    tip.style.opacity = '0';
+    tipVisible = false;
+  }
+
+  function setHover(i) {
+    if (hovered === i) return;
+    const wasVisible = tipVisible;
+    hovered = i;
+    if (i == null) {
+      hideTip();
+    } else {
+      placeTip(i, !wasVisible);
+    }
+    updateLit();
+    updateLift();
+  }
+
+  function popGlyph(i) {
+    if (REDUCED) return;
+    const glyph = stars[i].querySelector('.glyph');
+    glyph.getAnimations().forEach(a => a.cancel());
+    glyph.animate([
+      { transform: 'scale(1)', easing: 'cubic-bezier(.23,1,.32,1)' },
+      { transform: 'scale(1.3)', offset: 0.35, easing: 'cubic-bezier(.23,1,.32,1)' },
+      { transform: 'scale(1)' }
+    ], { duration: 300, fill: 'none' });
+  }
+
+  function commit(i) {
+    const next = (value === i + 1) ? 0 : i + 1;
+    value = next;
+    hovered = null;
+    suppress = i;
+    hideTip();
+    updateAria();
+    updateLit();
+    updateLift();
+    popGlyph(i);
+    stars[i].focus({ preventScroll: true });
+  }
+
+  stars.forEach((s, i) => {
+    s.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (suppress === i) return;
+      setHover(i);
+    });
+    s.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (suppress === i) return;
+      if (hovered !== i) setHover(i);
+    });
+    s.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (suppress === i) suppress = null;
+      if (hovered === i) setHover(null);
+    });
+    s.addEventListener('click', () => {
+      // prevent click from bubbling to other handlers; keep state in sync
+      if (hovered === i) hovered = null;
+      commit(i);
+    });
+    s.addEventListener('keydown', (e) => {
+      let next = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = Math.min(4, i + 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = Math.max(0, i - 1);
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = 4;
+      if (next >= 0) {
+        e.preventDefault();
+        hovered = null; suppress = null; hideTip();
+        value = next + 1; updateAria(); updateLit(); updateLift();
+        stars[next].focus({ preventScroll: true });
+        popGlyph(next);
+      }
+    });
+  });
+
+  root.addEventListener('pointerleave', () => {
+    suppress = null;
+    hovered = null; hideTip(); updateLit(); updateLift();
+  });
+
+  // init
+  updateAria();
+  updateLit();
+  updateLift();
+})();
+</script>
+</body>
+</html>

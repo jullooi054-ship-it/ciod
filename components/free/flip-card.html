@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>翻面展签 · Flip Card（原创变体）</title>
+<!--
+  原创变体：Flip Card（翻面展签）
+  仅参考公开演示的交互机制：点击绕 Y 轴翻转 0→180° 带轻微过冲；
+  悬停放大 1.03 并跟指针做小幅 3D 倾斜；按住左右拖动时旋转跟手，
+  松手过中线翻到另一面，不过中线弹回；键盘与触摸同样可用。
+  画面（SVG）、文案、配色、材质与全部代码均为从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --brass:#c9a06b;
+    --brass-hi:#f2ddbd;
+    --paper:#f6f0e6;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;color:var(--ink);
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg);
+    perspective:1200px;
+  }
+  .flip{
+    position:relative;width:min(300px,72vw);aspect-ratio:3/4;
+    cursor:pointer;outline:none;touch-action:pan-y;
+    user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+    perspective:1100px;
+  }
+  .flip__lift{
+    width:100%;height:100%;transform:scale(1);
+    transition:transform .28s cubic-bezier(.22,1,.36,1);
+    will-change:transform;
+  }
+  @media (hover:hover){
+    .flip:hover .flip__lift{transform:scale(1.03)}
+  }
+  .flip.is-dragging .flip__lift{transition-duration:.08s;transform:scale(1.015)}
+  .flip:focus-visible .flip__lift{outline:2px solid #a8763f;outline-offset:6px;border-radius:18px}
+  .flip__tilt{
+    width:100%;height:100%;transform-style:preserve-3d;will-change:transform;
+  }
+  .flip__body{
+    position:relative;width:100%;height:100%;transform-style:preserve-3d;
+    transform:rotateY(0deg);will-change:transform;
+  }
+  .face{
+    position:absolute;inset:0;border-radius:18px;overflow:hidden;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;
+    box-shadow:
+      0 28px 42px -22px rgba(50,36,24,.48),
+      0 10px 16px -10px rgba(50,36,24,.30),
+      0 0 0 1px rgba(55,39,26,.22);
+  }
+  .face::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(0,0,0,.22);
+  }
+  /* 正面：原创潮汐插画 + 底部小签 */
+  .face--front{
+    background:#1c1613;padding:6px;display:flex;flex-direction:column;gap:6px;
+  }
+  .art{
+    position:relative;flex:1 1 auto;border-radius:12px;overflow:hidden;
+    background:linear-gradient(165deg,#f5d9ac 0%,#e2b98a 36%,#b38562 68%,#5f4638 100%);
+  }
+  .art svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .art__gloss{
+    position:absolute;inset:-30% -60%;pointer-events:none;
+    background:linear-gradient(105deg,transparent 40%,rgba(255,246,226,.34) 50%,transparent 60%);
+    transform:translateX(-28%);
+    animation:sheen 8.5s ease-in-out infinite;
+    mix-blend-mode:screen;
+  }
+  @keyframes sheen{
+    0%,18%{transform:translateX(-34%)}
+    62%,100%{transform:translateX(36%)}
+  }
+  .art__tag{
+    position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:7px;
+    height:26px;padding:0 11px 0 8px;border-radius:13px;
+    background:rgba(28,22,18,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    color:#f7e9d3;font-size:10.5px;font-weight:600;letter-spacing:.12em;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 12px -8px rgba(0,0,0,.6);
+  }
+  .art__tag i{width:5px;height:5px;border-radius:50%;background:#e9bd7e;box-shadow:0 0 8px #e9bd7e}
+  .front__bar{
+    flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 10px 0 12px;color:#f3e7d4;
+  }
+  .front__name{font-size:12.5px;font-weight:650;letter-spacing:.08em}
+  .front__hint{
+    display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#c9b79f;letter-spacing:.06em;
+  }
+  .front__hint svg{width:14px;height:14px;stroke:#d8b17c}
+  /* 背面：深墨展签信息 */
+  .face--back{
+    transform:rotateY(180deg);
+    background:
+      radial-gradient(120% 80% at 18% 0%,rgba(224,184,126,.14),transparent 52%),
+      linear-gradient(165deg,#2c2420 0%,#211a17 55%,#191412 100%);
+    padding:24px 22px 20px;display:flex;flex-direction:column;color:#f2e6d4;
+  }
+  .back__top{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+  .back__no{font-size:10.5px;letter-spacing:.22em;color:#c9a06b;font-weight:650}
+  .seal{
+    width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+    background:radial-gradient(circle at 32% 26%,#3a302a,#231c18 68%);
+    box-shadow:inset 0 1px 0 rgba(255,236,208,.22),0 0 0 1px rgba(201,160,107,.38),0 6px 12px -6px rgba(0,0,0,.6);
+  }
+  .seal svg{width:18px;height:18px}
+  .back__kicker{font-size:10.5px;letter-spacing:.18em;color:#b7976f;margin-bottom:8px}
+  .back__title{margin:0;font-family:"Songti SC","Noto Serif CJK SC","STSong",serif;font-size:25px;line-height:1.25;font-weight:600;letter-spacing:.03em;color:#fbf2e3}
+  .back__line{width:38px;height:1.5px;background:linear-gradient(90deg,#d6ad76,transparent);margin:14px 0 12px}
+  .back__desc{margin:0;font-size:12.5px;line-height:1.75;color:#c7b8a4;letter-spacing:.02em}
+  .back__meta{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .chip{
+    display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:13px;
+    font-size:10.5px;letter-spacing:.05em;color:#e6d5bd;
+    background:linear-gradient(180deg,rgba(255,244,224,.09),rgba(255,244,224,.03));
+    box-shadow:inset 0 1px 0 rgba(255,244,224,.16),0 0 0 1px rgba(201,160,107,.22);
+  }
+  .back__foot{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-top:12px;border-top:1px solid rgba(222,194,154,.16);font-size:10px;color:#9f8c76;letter-spacing:.06em}
+  .back__foot b{font-weight:600;color:#d8b988;letter-spacing:.1em}
+  @media (max-width:480px){
+    .stage{padding:18px}
+    .flip{width:min(282px,74vw)}
+    .face--back{padding:20px 18px 17px}
+    .back__title{font-size:22px}
+    .back__top{margin-bottom:18px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .art__gloss{animation:none;display:none}
+    .flip__lift{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="flip" id="card" role="button" tabindex="0" aria-pressed="false" aria-label="翻面展签：点击翻到背面，或左右拖动旋转">
+    <div class="flip__lift">
+      <div class="flip__tilt" id="tilt">
+        <div class="flip__body" id="body">
+          <div class="face face--front">
+            <div class="art" aria-hidden="true">
+              <svg viewBox="0 0 288 300" preserveAspectRatio="xMidYMid slice">
+                <defs>
+                  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#f8e2ba"/><stop offset=".46" stop-color="#eec594"/>
+                    <stop offset=".74" stop-color="#c68d68"/><stop offset="1" stop-color="#6a4a3b"/>
+                  </linearGradient>
+                  <radialGradient id="sun" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#fff6de"/><stop offset=".55" stop-color="#fbe0aa" stop-opacity=".95"/>
+                    <stop offset="1" stop-color="#f3c689" stop-opacity="0"/>
+                  </radialGradient>
+                  <linearGradient id="dune1" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#7c5945"/><stop offset="1" stop-color="#47322a"/>
+                  </linearGradient>
+                  <linearGradient id="dune2" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#3a2a24"/><stop offset="1" stop-color="#1c1512"/>
+                  </linearGradient>
+                  <linearGradient id="water" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#e9bd8c" stop-opacity=".12"/><stop offset=".5" stop-color="#ffdba9" stop-opacity=".62"/>
+                    <stop offset="1" stop-color="#e9bd8c" stop-opacity=".08"/>
+                  </linearGradient>
+                </defs>
+                <rect width="288" height="300" fill="url(#sky)"/>
+                <circle cx="196" cy="88" r="72" fill="url(#sun)"/>
+                <circle cx="196" cy="88" r="24" fill="#fff3d6" opacity=".92"/>
+                <path d="M0 158 C46 138 82 142 118 156 C154 170 190 160 224 148 C248 140 270 142 288 150 L288 300 L0 300Z" fill="#9d6f55" opacity=".52"/>
+                <path d="M0 176 C52 154 96 162 132 176 C170 190 214 176 288 162 L288 300 L0 300Z" fill="url(#dune1)"/>
+                <path d="M0 208 C50 188 104 196 146 208 C196 222 236 204 288 196 L288 244 L0 248Z" fill="url(#dune2)" opacity=".86"/>
+                <path d="M0 232 C70 218 122 232 164 238 C208 244 250 232 288 228 L288 252 C246 256 204 266 164 258 C122 250 68 240 0 252Z" fill="url(#water)"/>
+                <g opacity=".8" fill="none" stroke="#2a1d17" stroke-width="1.2" stroke-linecap="round">
+                  <path d="M28 246 q14 -3 28 0"/><path d="M78 250 q12 -3 24 0"/><path d="M126 254 q11 -3 22 0"/><path d="M222 246 q12 -3 24 0"/>
+                </g>
+                <g fill="#2a1d17">
+                  <path d="M52 216 l3 -20 l3 20 q4 3 0 6 q-6 0 -6 -6z" opacity=".85"/>
+                  <path d="M64 218 l2 -14 l2 14 q3 2 0 5 q-4 0 -4 -5z" opacity=".7"/>
+                  <path d="M238 204 l3 -18 l3 18 q4 3 0 6 q-6 0 -6 -6z" opacity=".8"/>
+                  <path d="M250 207 l2 -12 l2 12 q3 2 0 5 q-4 0 -4 -5z" opacity=".62"/>
+                </g>
+                <path d="M0 0h288v60c-44 14-82 14-126 2C116 48 58 44 0 60Z" fill="#fff6e1" opacity=".14"/>
+              </svg>
+              <div class="art__gloss"></div>
+              <div class="art__tag"><i></i>潮间带 · 第七帧</div>
+            </div>
+            <div class="front__bar">
+              <span class="front__name">退潮之后</span>
+              <span class="front__hint">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12a5 5 0 0 1 5-5h4"/><path d="M13 4l3 3-3 3"/><path d="M17 12a5 5 0 0 1-5 5H8"/><path d="M11 20l-3-3 3-3"/></svg>
+                翻面
+              </span>
+            </div>
+          </div>
+          <div class="face face--back" aria-hidden="true">
+            <div class="back__top">
+              <span class="back__no">NO. 07 / 2027</span>
+              <span class="seal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#e0ba85" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/></svg>
+              </span>
+            </div>
+            <div class="back__kicker">潮汐档案 · 纸本与光</div>
+            <h2 class="back__title">退潮之后</h2>
+            <div class="back__line"></div>
+            <p class="back__desc">盐碱地还留着水的形状，斜光从云缝落下来，把滩涂照成一页温热的铜版画。</p>
+            <div class="back__meta">
+              <span class="chip">暖铜调</span><span class="chip">潮间带</span><span class="chip">第七帧</span>
+            </div>
+            <div class="back__foot"><span>轻点或拖动翻回</span><b>ATELIER 07</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const card = document.getElementById('card');
+  const tiltEl = document.getElementById('tilt');
+  const body = document.getElementById('body');
+  const FRONT = 0, BACK = 180;
+
+  let rot = 0, vel = 0, target = 0;
+  let dragging = false, moved = false, startX = 0, startRot = 0, lastX = 0, lastT = 0, dragVel = 0;
+  let tiltX = 0, tiltY = 0, tTiltX = 0, tTiltY = 0;
+  let raf = 0, last = 0;
+
+  function wake(){
+    if (raf) return;
+    last = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function tick(now){
+    const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
+    last = now;
+    let active = false;
+
+    if (!dragging) {
+      // 临界偏欠阻尼弹簧：180° 翻面约 0.3s 到 172° 附近，轻微过冲后停稳
+      if (!REDUCED) {
+        const W = 12.0, Z = 0.78, K = W * W, C = 2 * Z * W;
+        const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+        const h = dt / steps;
+        for (let i = 0; i < steps; i++) {
+          const a = -K * (rot - target) - C * vel;
+          vel += a * h;
+          rot += vel * h;
+        }
+        if (Math.abs(rot - target) < 0.04 && Math.abs(vel) < 0.4) { rot = target; vel = 0; }
+        else active = true;
+      } else { rot = target; vel = 0; }
+    }
+
+    // 悬停倾斜（阻尼跟随，速度很轻）
+    if (!REDUCED && !dragging) {
+      tiltX += (tTiltX - tiltX) * 0.16;
+      tiltY += (tTiltY - tiltY) * 0.16;
+      if (Math.abs(tiltX - tiltX) > 0.02 || Math.abs(tTiltX - tiltX) > 0.02 ||
+          Math.abs(tTiltY - tiltY) > 0.02 || Math.abs(tTiltY - tiltY) > 0.02) active = true;
+      else { tiltX = tTiltX; tiltY = tTiltY; }
+    } else if (REDUCED) { tiltX = tiltY = tTiltX = tTiltY = 0; }
+
+    body.style.transform = 'rotateY(' + rot.toFixed(3) + 'deg)';
+    tiltEl.style.transform = 'rotateX(' + tiltX.toFixed(3) + 'deg) rotateY(' + tiltY.toFixed(3) + 'deg)';
+
+    if (active) { raf = requestAnimationFrame(tick); }
+    else { raf = 0; }
+  }
+
+  function sync(){
+    const back = target === BACK;
+    card.setAttribute('aria-pressed', String(back));
+    card.setAttribute('aria-label', back ? '翻面展签：点击翻回正面，或左右拖动旋转' : '翻面展签：点击翻到背面，或左右拖动旋转');
+    body.querySelector('.face--back').setAttribute('aria-hidden', String(!back));
+  }
+
+  function flip(){
+    target = target === BACK ? FRONT : BACK;
+    vel = 0;
+    sync();
+    wake();
+  }
+
+  card.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    dragging = true; moved = false;
+    startX = lastX = e.clientX; lastT = performance.now();
+    startRot = rot; dragVel = 0;
+    vel = 0;
+    card.classList.add('is-dragging');
+    try { card.setPointerCapture(e.pointerId); } catch(_) {}
+    tTiltX = tTiltY = 0;
+    wake();
+  });
+
+  card.addEventListener('pointermove', (e) => {
+    if (dragging) {
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 4) moved = true;
+      if (!moved) return;
+      const now = performance.now();
+      const dtms = Math.max(1, now - lastT);
+      const delta = e.clientX - lastX;
+      dragVel = dragVel * 0.72 + (delta / dtms) * 0.28;
+      lastX = e.clientX; lastT = now;
+      // 视觉角度：拖动 164px 约翻过一半，角度限制在轻微橡皮筋范围
+      let ang = startRot + dx * 0.55;
+      if (ang < -12) ang = -12 + (ang + 12) * 0.12;
+      if (ang > 192) ang = 192 + (ang - 192) * 0.12;
+      rot = ang;
+      wake();
+    } else if (e.pointerType === 'mouse') {
+      const r = card.getBoundingClientRect();
+      const nx = (e.clientX - r.left) / r.width * 2 - 1;
+      const ny = (e.clientY - r.top) / r.height * 2 - 1;
+      tTiltX = Math.max(-1, Math.min(1, ny)) * -12;
+      tTiltY = Math.max(-1, Math.min(1, nx)) * 12;
+      wake();
+    }
+  });
+
+  function release(e){
+    if (!dragging) return;
+    dragging = false;
+    card.classList.remove('is-dragging');
+    if (moved) {
+      // 松手：拖过中线（≥90°）翻到另一面，否则弹回；甩动带一点方向惯性
+      let a = ((rot % 360) + 360) % 360;
+      let dest;
+      if (a <= 180) dest = (a > 90 || (a > 72 && dragVel > 0.55)) ? BACK : FRONT;
+      else dest = (a < 270 || (a < 288 && dragVel < -0.55)) ? FRONT : BACK;
+      target = dest;
+      sync();
+      wake();
+    } else {
+      flip();
+    }
+    if (e && e.pointerId !== undefined) {
+      try { card.releasePointerCapture(e.pointerId); } catch(_) {}
+    }
+  }
+  card.addEventListener('pointerup', release);
+  card.addEventListener('pointercancel', release);
+
+  card.addEventListener('pointerleave', () => {
+    tTiltX = tTiltY = 0; wake();
+  });
+
+  card.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      target = e.key === 'ArrowLeft' ? FRONT : BACK;
+      vel = 0; sync(); wake();
+    }
+  });
+
+  body.style.transform = 'rotateY(0deg)';
+  sync();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>数值擦洗字段 · Scrub Field（原创扁平变体）</title>
+<!--
+  原创变体：数值擦洗字段（Scrub Field）
+  只参考公开演示的交互机制：横向拖动擦洗数值、手柄上方实时差值胶囊、越界橡皮筋；
+  轻点进入输入、Enter/失焦提交、Esc 还原。中文文案、图形、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --surface-3:#342a23;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.58);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .sf{
+    position:relative;width:176px;height:44px;padding:3px;border-radius:14px;touch-action:none;user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .sf::after{
+    content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;
+    border:1.5px solid var(--copper);opacity:0;transition:opacity .14s ease;
+  }
+  .sf.is-editing::after{opacity:1}
+  .sf__chip{
+    position:relative;width:170px;height:38px;border-radius:12px;overflow:visible;isolation:isolate;
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:0 10px 22px -18px rgba(0,0,0,.55);
+    color:var(--ink);display:flex;align-items:center;padding:0 11px 0 12px;gap:6px;
+    will-change:transform;
+  }
+  .sf.is-snapping .sf__chip{transition:transform .22s cubic-bezier(.2,1.15,.3,1)}
+  .sf__fill{
+    position:absolute;left:0;top:0;bottom:0;width:24%;z-index:0;border-radius:11px;
+    background:rgba(243,232,218,.18);
+    box-shadow:inset -1px 0 0 rgba(192,139,85,.5);
+    pointer-events:none;
+    transition:width .16s ease-out,background-color .14s ease;
+  }
+  .sf.is-dragging .sf__fill{transition:width 0s,background-color .14s ease;background:rgba(243,232,218,.28)}
+  .sf__chip::after{
+    content:"";position:absolute;inset:0;border-radius:11px;pointer-events:none;z-index:1;
+    background:linear-gradient(106deg,transparent 38%,rgba(255,246,232,.06) 50%,transparent 62%);
+    background-size:260% 100%;background-position:135% 0;
+    animation:sfSheen 8.4s ease-in-out infinite;
+  }
+  @keyframes sfSheen{0%,34%{background-position:135% 0}72%,100%{background-position:-60% 0}}
+  .sf__handle{
+    position:relative;z-index:2;flex:0 0 9px;width:9px;height:14px;display:grid;place-items:center;color:rgba(243,232,218,.72);
+  }
+  .sf__handle svg{display:block;width:9px;height:14px}
+  .sf__label{position:relative;z-index:2;font-size:13px;font-weight:600;letter-spacing:.01em;white-space:nowrap;line-height:1}
+  .sf__input{
+    position:relative;z-index:2;flex:1 1 auto;width:44px;min-width:0;margin-left:auto;padding:0;border:0;outline:0;
+    background:transparent;color:var(--ink);font:inherit;font-size:13px;font-weight:650;line-height:1;text-align:right;
+    font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;caret-color:var(--copper);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .sf__input::selection{background:rgba(192,139,85,.42);color:var(--ink)}
+  .sf__unit{position:relative;z-index:2;flex:0 0 auto;font-size:12px;font-weight:500;line-height:1;color:var(--muted)}
+  .sf__ghost{
+    position:absolute;left:0;bottom:calc(100% + 9px);z-index:4;height:22px;min-width:28px;padding:0 8px;border-radius:11px;
+    display:grid;place-items:center;background:var(--ink);color:#211b17;
+    font-size:11.5px;font-weight:700;line-height:1;letter-spacing:.01em;white-space:nowrap;
+    font-variant-numeric:tabular-nums;pointer-events:none;opacity:0;
+    transform:translate(-50%,4px) scale(.94);transform-origin:50% 100%;
+    transition:opacity .12s ease,transform .14s ease;
+  }
+  .sf.is-dragging .sf__ghost{opacity:1;transform:translate(-50%,0) scale(1)}
+  @media (prefers-reduced-motion:reduce){
+    .sf__chip::after{animation:none!important}
+    .sf__ghost,.sf__fill,.sf::after{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="sf" id="sf">
+    <div class="sf__chip" id="sfChip">
+      <span class="sf__fill" id="sfFill" aria-hidden="true"></span>
+      <span class="sf__handle" aria-hidden="true">
+        <svg viewBox="0 0 9 14" fill="currentColor"><circle cx="2" cy="2" r="1.2"/><circle cx="7" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="7" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="7" cy="12" r="1.2"/></svg>
+      </span>
+      <label class="sf__label" for="sfInput">圆角</label>
+      <input class="sf__input" id="sfInput" type="text" inputmode="decimal" role="spinbutton" aria-label="圆角" aria-valuemin="0" aria-valuemax="100" aria-valuenow="24" aria-valuetext="24 px" autocomplete="off" spellcheck="false" value="24">
+      <span class="sf__unit" aria-hidden="true">px</span>
+      <span class="sf__ghost" id="sfGhost" aria-hidden="true">+0</span>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const sf = document.getElementById('sf');
+  const chip = document.getElementById('sfChip');
+  const fill = document.getElementById('sfFill');
+  const input = document.getElementById('sfInput');
+  const ghost = document.getElementById('sfGhost');
+
+  const SENS = (100 / 170) * 0.75; // 拖动 80px ≈ +35
+  const MIN = 0, MAX = 100;
+
+  let value = 24;
+  let editing = false;
+  let editBefore = 24;
+  let down = false, moved = false, dragging = false;
+  let pointerId = null, startX = 0, startVal = 24;
+  let suppressClickUntil = 0;
+  let snapTimer = 0;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const round1 = v => Math.round(v * 10) / 10;
+  const fmt = v => Number.isInteger(v) ? String(v) : String(round1(v));
+
+  function applyValue(v) {
+    value = clamp(round1(v), MIN, MAX);
+    fill.style.width = value + '%';
+    if (!editing) input.value = fmt(value);
+    input.setAttribute('aria-valuenow', fmt(value));
+    input.setAttribute('aria-valuetext', fmt(value) + ' px');
+  }
+
+  function showDisplay(v) {
+    input.value = fmt(v);
+  }
+
+  function setEditing(on) {
+    editing = on;
+    sf.classList.toggle('is-editing', on);
+  }
+
+  function enterEdit() {
+    if (editing) return;
+    editBefore = value;
+    setEditing(true);
+    input.focus({preventScroll: true});
+    input.select();
+  }
+
+  input.addEventListener('focus', () => {
+    if (editing) return;
+    editBefore = value;
+    setEditing(true);
+    requestAnimationFrame(() => { if (editing) input.select(); });
+  });
+
+  function parseInput(str) {
+    const t = String(str).replace(',', '.').trim();
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+    const n = parseFloat(t);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function commitEdit() {
+    if (!editing) return;
+    const n = parseInput(input.value);
+    if (n === null) applyValue(value); else applyValue(n);
+    showDisplay(value);
+    setEditing(false);
+    input.blur();
+  }
+
+  function cancelEdit() {
+    if (!editing) return;
+    applyValue(editBefore);
+    showDisplay(value);
+    setEditing(false);
+    input.blur();
+  }
+
+  input.addEventListener('input', () => {
+    if (!editing) return;
+    const n = parseInput(input.value);
+    if (n === null) return;
+    applyValue(n);
+  });
+
+  input.addEventListener('keydown', e => {
+    if (!editing) return;
+    const step = e.shiftKey ? 10 : 1;
+    if (e.key === 'Enter') { e.preventDefault(); commitEdit(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); return; }
+    let next = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = value + step;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = value - step;
+    else if (e.key === 'PageUp') next = value + 10;
+    else if (e.key === 'PageDown') next = value - 10;
+    else if (e.key === 'Home') next = MIN;
+    else if (e.key === 'End') next = MAX;
+    if (next !== null) {
+      e.preventDefault();
+      applyValue(next);
+      showDisplay(value);
+    }
+  });
+
+  input.addEventListener('blur', () => {
+    if (editing) commitEdit();
+  });
+
+  function ghostText(delta, overscrolled) {
+    if (overscrolled) return (delta < 0 ? '−' : delta > 0 ? '+' : '') + Math.abs(delta).toFixed(1);
+    if (delta > 0) return '+' + Math.round(delta);
+    if (delta < 0) return '−' + Math.round(Math.abs(delta));
+    return '+0';
+  }
+
+  function onDown(e) {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (editing && e.target === input) return; // 允许编辑中重新点选光标
+    if (editing) commitEdit();
+    e.preventDefault();
+    down = true; moved = false; dragging = false;
+    pointerId = e.pointerId;
+    startX = e.clientX;
+    startVal = value;
+    clearTimeout(snapTimer);
+    sf.classList.remove('is-snapping');
+    chip.style.transform = '';
+    // 指针在 chip 上的相对位置（用于差值胶囊跟随）
+    const cr = chip.getBoundingClientRect();
+    ghost.style.left = clamp(e.clientX - cr.left, 16, cr.width - 16) + 'px';
+    ghost.textContent = '+0';
+  }
+
+  function onMove(e) {
+    if (!down || e.pointerId !== pointerId) return;
+    const dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) > 3) {
+      moved = true;
+      dragging = true;
+      sf.classList.add('is-dragging');
+      try { chip.setPointerCapture(pointerId); } catch (_) {}
+    }
+    if (!moved) return;
+
+    const raw = startVal + dx * SENS;
+    const clamped = clamp(raw, MIN, MAX);
+    const overshootUnits = raw < 0 ? -raw : raw > 100 ? raw - 100 : 0;
+    let rubberPx = 0, ghostDelta = Math.round(clamped) - startVal;
+    let overscrolled = false;
+    if (overshootUnits > 0) {
+      overscrolled = true;
+      const excessPx = overshootUnits / SENS;
+      const dir = raw < 0 ? -1 : 1;
+      rubberPx = dir * Math.min(4, excessPx * 0.0226);
+      const rubberUnits = overshootUnits * 0.19;
+      ghostDelta = (Math.round(clamped) - startVal) + dir * rubberUnits;
+    }
+    applyValue(Math.round(clamped));
+    chip.style.transform = `translate3d(${rubberPx.toFixed(2)}px,0,0)`;
+    const cr = chip.getBoundingClientRect();
+    ghost.style.left = clamp(e.clientX - cr.left, 16, 170 - 16) + 'px';
+    ghost.textContent = ghostText(ghostDelta, overscrolled);
+  }
+
+  function finishDrag(commit) {
+    if (!down) return;
+    down = false;
+    try { if (pointerId !== null && chip.hasPointerCapture(pointerId)) chip.releasePointerCapture(pointerId); } catch (_) {}
+    pointerId = null;
+    if (!moved) {
+      dragging = false;
+      if (commit) enterEdit();
+      return;
+    }
+    dragging = false;
+    moved = false;
+    sf.classList.remove('is-dragging');
+    suppressClickUntil = performance.now() + 320;
+    applyValue(Math.round(value));
+    sf.classList.add('is-snapping');
+    chip.style.transform = 'translate3d(0,0,0)';
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      sf.classList.remove('is-snapping');
+      chip.style.transform = '';
+    }, 250);
+  }
+
+  chip.addEventListener('pointerdown', onDown);
+  chip.addEventListener('pointermove', onMove);
+  chip.addEventListener('pointerup', e => { if (e.pointerId === pointerId) finishDrag(true); });
+  chip.addEventListener('pointercancel', e => { if (e.pointerId === pointerId) finishDrag(false); });
+  window.addEventListener('pointerup', e => { if (down && e.pointerId === pointerId) finishDrag(true); });
+
+  // 拖完松手后抑制浏览器补发的 click，避免误进编辑
+  sf.addEventListener('click', e => {
+    if (performance.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  applyValue(24);
+  showDisplay(24);
+})();
+</script>
+</body>
+</html>

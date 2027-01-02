@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>躲避按钮场 · Dodge Field（原创扁平变体）</title>
+<!--
+  原创变体：躲避按钮场（Dodge Field）
+  只参考公开演示的交互机制：指针靠近时按钮被连续斥力推开，移开回中；
+  三次（溜了/慢半拍/快碰到了）后认输回中显示「行吧行吧」，可点中，约 0.6s 复位。
+  中文文案、配色、图形与代码从零原创；透明宿主、扁平轻薄皮肤。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.62);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .df{
+    position:relative;width:min(720px,calc(100vw - 32px));height:240px;border-radius:22px;overflow:hidden;isolation:isolate;
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:0 16px 34px -26px rgba(0,0,0,.5);
+    touch-action:none;user-select:none;
+  }
+  .df::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;
+    background:linear-gradient(106deg,transparent 42%,rgba(255,244,228,.035) 50%,transparent 58%);
+    background-size:260% 100%;background-position:130% 0;
+    animation:dfSheen 9.4s ease-in-out infinite;
+  }
+  @keyframes dfSheen{0%,34%{background-position:130% 0}72%,100%{background-position:-55% 0}}
+  .df__mover{
+    position:absolute;left:50%;top:50%;width:122px;height:48px;margin:-24px 0 0 -61px;z-index:2;
+    will-change:transform;transform:translate3d(0,0,0);
+  }
+  .df__pill{
+    position:relative;width:100%;height:100%;border:1px solid rgba(243,232,218,.10);border-radius:24px;margin:0;padding:0;
+    background:var(--surface-2);color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;letter-spacing:.02em;
+    display:grid;place-items:center;overflow:hidden;cursor:pointer;isolation:isolate;
+    box-shadow:0 8px 18px -14px rgba(0,0,0,.55);
+    transition:background-color .16s ease,border-color .16s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .df__pill::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+    background:linear-gradient(105deg,transparent 38%,rgba(255,246,232,.07) 50%,transparent 62%);
+    background-size:260% 100%;background-position:135% 0;
+    animation:dfPill 7.8s ease-in-out infinite;
+  }
+  @keyframes dfPill{0%,36%{background-position:135% 0}74%,100%{background-position:-60% 0}}
+  .df.is-relented .df__pill{border-color:rgba(33,27,23,.08);background:var(--ink);color:#211b17;transition:background-color .18s ease,border-color .18s ease,color .18s ease}
+  .df.is-relented .df__pill:hover{background:#fff7ec}
+  .df.is-relented .df__pill:active{transform:scale(.98)}
+  .df__pill:active{transform:scale(.98)}
+  .df__pill:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+  .df__labels{position:relative;display:inline-grid;place-items:center;height:20px;z-index:1;pointer-events:none}
+  .df__label{
+    grid-area:1/1;display:block;line-height:20px;white-space:nowrap;
+    opacity:0;transform:translateY(4px);transition:opacity .14s ease,transform .16s ease;
+  }
+  .df__label.is-on{opacity:1;transform:translateY(0)}
+  @media (max-width:560px){
+    .df{height:220px;border-radius:20px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .df::after,.df__pill::before{animation:none!important}
+    .df__label{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="df" id="df" role="group" aria-label="躲避按钮场">
+    <div class="df__mover" id="dfMover">
+      <button type="button" class="df__pill" id="dfPill" aria-label="来抓我">
+        <span class="df__labels" aria-hidden="true">
+          <span class="df__label is-on">来抓我</span>
+          <span class="df__label">溜了</span>
+          <span class="df__label">慢半拍</span>
+          <span class="df__label">快碰到了</span>
+          <span class="df__label">行吧行吧</span>
+        </span>
+      </button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const field = document.getElementById('df');
+  const mover = document.getElementById('dfMover');
+  const pill = document.getElementById('dfPill');
+  const labels = [...field.querySelectorAll('.df__label')];
+
+  const R = 110;          // 斥力作用半径
+  const MAX = 72;         // 最大避让位移
+  const HIT = 36;         // 指针贴近当前按钮多少算一次“追到”
+  const BASE_W = 122, BASE_H = 48;
+
+  let rect = field.getBoundingClientRect();
+  let base = { x: 0, y: 0 };
+  let pointer = { x: 0, y: 0, active: false };
+  let cur = { x: 0, y: 0 };
+  let vel = { x: 0, y: 0 };
+  let target = { x: 0, y: 0 };
+  let encounters = 0;
+  let relented = false;
+  let caught = false;
+  let lastHit = -9999;
+  let lastUx = -1, lastUy = 0;
+  let resetTimer = 0;
+  let raf = 0;
+  let lastT = performance.now();
+  let awake = false;
+
+  function measure() {
+    rect = field.getBoundingClientRect();
+    base.x = rect.left + rect.width / 2;
+    base.y = rect.top + rect.height / 2;
+  }
+  window.addEventListener('resize', measure);
+
+  function setLabel(idx) {
+    labels.forEach((el, i) => el.classList.toggle('is-on', i === idx));
+    pill.setAttribute('aria-label', labels[idx].textContent);
+  }
+
+  function onPointerMove(e) {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.active = true;
+    wake();
+  }
+  field.addEventListener('pointermove', onPointerMove);
+  field.addEventListener('pointerdown', onPointerMove);
+  field.addEventListener('pointerleave', () => {
+    pointer.active = false;
+    if (encounters >= 3 && !caught && !relented) {
+      relented = true;
+      setLabel(4);
+    }
+    wake();
+  });
+  window.addEventListener('pointerup', e => {
+    if (e.pointerType !== 'mouse') {
+      pointer.active = false;
+      if (encounters >= 3 && !caught && !relented) {
+        relented = true;
+        setLabel(4);
+      }
+      wake();
+    }
+  });
+  window.addEventListener('pointercancel', () => {
+    pointer.active = false;
+    wake();
+  });
+
+  pill.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (!relented || caught) return; // 只有认输回中后才能点中
+    caught = true;
+    setLabel(4);
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(resetAll, 560);
+    wake();
+  });
+
+  function resetAll() {
+    clearTimeout(resetTimer);
+    caught = false;
+    relented = false;
+    encounters = 0;
+    lastHit = -9999;
+    lastUx = -1; lastUy = 0;
+    pointer.active = false;   // 复位后等下一次指针移动再重新开始
+    field.classList.remove('is-relented');
+    setLabel(0);
+    wake();
+  }
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  function computeTarget(now) {
+    if (!pointer.active || relented || caught) {
+      target.x = 0; target.y = 0;
+      if (pointer.active && encounters >= 3 && !caught && !relented) {
+        const dx0 = pointer.x - base.x, dy0 = pointer.y - base.y;
+        if (Math.hypot(dx0, dy0) > R + 6) {
+          relented = true;
+          setLabel(4);
+        }
+      }
+      return false;
+    }
+    const dx = base.x - pointer.x;
+    const dy = base.y - pointer.y;
+    const d = Math.hypot(dx, dy);
+    // 贴近当前按钮中心才算“追到一次”
+    if (encounters < 3) {
+      const ax = pointer.x - (base.x + cur.x);
+      const ay = pointer.y - (base.y + cur.y);
+      if (Math.hypot(ax, ay) < HIT && now - lastHit > 240) {
+        lastHit = now;
+        encounters += 1;
+        setLabel(encounters); // 1 溜了 / 2 慢半拍 / 3 快碰到了
+      }
+    }
+    if (encounters >= 3 && d > R + 6) {
+      relented = true;
+      setLabel(4);
+      target.x = 0; target.y = 0;
+      return false;
+    }
+    if (d >= R) { target.x = 0; target.y = 0; return false; }
+    let ux = lastUx, uy = lastUy;
+    if (d > 0.5) { ux = dx / d; uy = dy / d; lastUx = ux; lastUy = uy; }
+    else if (ux === 0 && uy === 0) { ux = -1; uy = 0; }
+    const mag = MAX * Math.pow(1 - d / R, 1.6);
+    const maxX = Math.max(0, (rect.width - BASE_W) / 2 - 8);
+    const maxY = Math.max(0, (rect.height - BASE_H) / 2 - 8);
+    target.x = clamp(ux * mag, -maxX, maxX);
+    target.y = clamp(uy * mag, -maxY, maxY);
+    return true;
+  }
+
+  function wake() {
+    if (awake) return;
+    awake = true;
+    lastT = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.032, Math.max(0, (now - lastT) / 1000));
+    lastT = now;
+    const fleeing = computeTarget(now);
+    const w = fleeing ? 30 : 11.5;
+    const z = fleeing ? 1.0 : 0.88;
+    const k = w * w, c = 2 * z * w;
+    let remaining = dt;
+    while (remaining > 0) {
+      const h = Math.min(remaining, 1 / 120);
+      remaining -= h;
+      const ax = -k * (cur.x - target.x) - c * vel.x;
+      const ay = -k * (cur.y - target.y) - c * vel.y;
+      vel.x += ax * h; vel.y += ay * h;
+      cur.x += vel.x * h; cur.y += vel.y * h;
+    }
+    if (Math.abs(cur.x) < 0.004 && Math.abs(vel.x) < 0.004) { cur.x = 0; vel.x = 0; }
+    if (Math.abs(cur.y) < 0.004 && Math.abs(vel.y) < 0.004) { cur.y = 0; vel.y = 0; }
+    mover.style.transform = `translate3d(${cur.x.toFixed(2)}px,${cur.y.toFixed(2)}px,0)`;
+    field.classList.toggle('is-relented', relented && !caught || caught);
+
+    const moving = Math.abs(cur.x - target.x) > 0.02 || Math.abs(cur.y - target.y) > 0.02 ||
+                   Math.abs(vel.x) > 0.02 || Math.abs(vel.y) > 0.02;
+    if (moving) {
+      raf = requestAnimationFrame(tick);
+    } else {
+      awake = false;
+    }
+  }
+
+  measure();
+  setLabel(0);
+  // 鼠标离开窗口时回中
+  document.addEventListener('mouseleave', () => {
+    pointer.active = false;
+    if (encounters >= 3 && !caught && !relented) {
+      relented = true;
+      setLabel(4);
+    }
+    wake();
+  });
+})();
+</script>
+</body>
+</html>

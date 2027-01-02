@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>橡皮分段 · Rubber Segment（原创变体）</title>
+<!--
+  原创变体：Rubber Segment（橡皮分段）
+  仅参考公开演示的交互机制：白色滑块用 clip-path 从整条拷贝层中裁出，
+  点击远处分段时前缘先到、后缘慢半步追赶，滑块被拉长（最多 +100px）再收回，
+  后缘到位时过冲约 3px 再停稳（约 0.6s）；按住滑块可 1:1 跟手拖动，
+  松手吸附到最近分段；支持方向键与触摸。材质、文案、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --brass:#c89e68;
+    --cream:#f2e7d7;
+    --pad:4px;
+    --radius:13px;
+    --h:40px;
+    --item:68px;
+    --track-w:280px;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg);
+  }
+  .seg{
+    position:relative;width:var(--track-w);height:var(--h);border-radius:var(--radius);
+    background:
+      radial-gradient(120% 160% at 18% 0%,rgba(255,238,212,.12),transparent 46%),
+      linear-gradient(180deg,#3a312b 0%,#27201c 52%,#1a1512 100%);
+    box-shadow:
+      0 20px 30px -18px rgba(44,30,20,.62),
+      0 8px 12px -8px rgba(44,30,20,.44),
+      0 0 0 1px rgba(201,160,107,.5),
+      inset 0 1px 0 rgba(255,243,224,.22),
+      inset 0 -1px 0 rgba(0,0,0,.46);
+    touch-action:none;user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    isolation:isolate;
+  }
+  .seg::before{
+    content:"";position:absolute;left:8px;right:8px;top:0;height:44%;border-radius:12px 12px 50% 50%;
+    background:linear-gradient(180deg,rgba(255,244,226,.12),transparent);pointer-events:none;z-index:2;
+  }
+  .seg__item{
+    position:absolute;top:var(--pad);height:calc(var(--h) - var(--pad) * 2);width:var(--item);
+    padding:0;border:0;background:transparent;cursor:pointer;outline:none;
+    font:inherit;font-size:12.5px;font-weight:620;letter-spacing:.03em;line-height:1;
+    color:#d9cbb8;white-space:nowrap;z-index:3;
+    display:flex;align-items:center;justify-content:center;
+    transition:color .18s ease,transform .16s cubic-bezier(.23,1,.32,1);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .seg__item:focus-visible{color:#fff3df}
+  .seg__item:focus-visible::after{
+    content:"";position:absolute;inset:4px 8px;border-radius:8px;pointer-events:none;
+    box-shadow:0 0 0 2px rgba(232,179,108,.95);
+  }
+  .seg__item[aria-checked="true"]{color:#1f1915}
+  /* 滑块：整条拷贝层，用 clip-path 裁出当前白色块；所有白色文字都在这一层里 */
+  .seg__thumb{
+    position:absolute;left:var(--pad);right:var(--pad);top:var(--pad);bottom:var(--pad);
+    border-radius:9px;overflow:hidden;pointer-events:none;z-index:2;
+    background:
+      radial-gradient(110% 130% at 22% 0%,rgba(255,255,255,.96),transparent 58%),
+      linear-gradient(180deg,#fff9ef 0%,#f5e9d6 56%,#e9d6bd 100%);
+    box-shadow:
+      0 7px 12px -8px rgba(0,0,0,.68),
+      0 2px 4px -3px rgba(0,0,0,.45),
+      inset 0 1px 0 rgba(255,255,255,.96),
+      inset 0 -1px 0 rgba(160,120,82,.30);
+    will-change:clip-path;
+    clip-path:inset(0px 136px 0px 68px round 9px);
+    -webkit-clip-path:inset(0px 136px 0px 68px round 9px);
+  }
+  .seg__thumb::after{
+    content:"";position:absolute;inset:0;border-radius:9px;pointer-events:none;
+    background:linear-gradient(104deg,transparent 30%,rgba(255,255,255,.55) 46%,transparent 60%);
+    background-size:230% 100%;background-position:130% 0;
+    animation:thumbGlint 7.2s ease-in-out infinite;
+    mix-blend-mode:screen;opacity:.75;
+  }
+  @keyframes thumbGlint{0%,22%{background-position:130% 0}64%,100%{background-position:-40% 0}}
+  .seg__copy{
+    position:absolute;top:0;width:var(--item);height:100%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:12.5px;font-weight:700;letter-spacing:.03em;line-height:1;
+    color:#1f1915;white-space:nowrap;
+  }
+  .seg.is-dragging .seg__thumb{box-shadow:0 9px 14px -8px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.96),inset 0 -1px 0 rgba(160,120,82,.32);}
+  @media (max-width:420px){
+    .stage{padding:18px}
+    :root{--track-w:268px;--item:65px;--h:38px}
+    .seg__item,.seg__copy{font-size:12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .seg__thumb::after{animation:none;display:none}
+    .seg__item{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="seg" id="seg" role="radiogroup" aria-label="时间范围">
+    <button type="button" class="seg__item" role="radio" aria-checked="false" tabindex="-1" data-i="0">近7天</button>
+    <button type="button" class="seg__item" role="radio" aria-checked="true" tabindex="0" data-i="1">近30天</button>
+    <button type="button" class="seg__item" role="radio" aria-checked="false" tabindex="-1" data-i="2">近90天</button>
+    <button type="button" class="seg__item" role="radio" aria-checked="false" tabindex="-1" data-i="3">全年</button>
+    <div class="seg__thumb" id="thumb" aria-hidden="true">
+      <span class="seg__copy">近7天</span>
+      <span class="seg__copy">近30天</span>
+      <span class="seg__copy">近90天</span>
+      <span class="seg__copy">全年</span>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const seg = document.getElementById('seg');
+  const thumb = document.getElementById('thumb');
+  const items = Array.from(seg.querySelectorAll('.seg__item'));
+  const copies = Array.from(thumb.querySelectorAll('.seg__copy'));
+  const N = items.length;
+
+  // 弹簧参数：前缘快而稳，后缘慢半步并带约 2% 过冲（68px 槽 → 约 3px）
+  const FAST_W = 46, FAST_Z = 0.90;
+  const SLOW_W = 10.6, SLOW_Z = 0.77;
+  const MAX_STRETCH = 100; // 滑块最多被拉长 100px（68 → 168）
+
+  let W = 272, baseW = 68, left0 = 4;
+  let active = 1;
+  let L = 68, R = 136, Lt = 68, Rt = 136;
+  let vL = 0, vR = 0;
+  let wL = FAST_W, zL = FAST_Z, wR = FAST_W, zR = FAST_Z;
+  let raf = 0, lastT = 0;
+  let glideDir = 0;
+
+  // 拖动
+  let dragging = false, moved = false, pid = null;
+  let downX = 0, downY = 0, dragCenter = 0, grabOffset = 0, dragIdx = 0, suppressClick = false;
+
+  function measure(){
+    const first = items[0];
+    W = thumb.clientWidth;                // 轨道内宽（左右各内缩 4px）
+    baseW = first.offsetWidth;
+    left0 = 4;
+    items.forEach((b, i) => { b.style.left = (left0 + i * baseW) + 'px'; });
+    copies.forEach((c, i) => { c.style.left = (i * baseW) + 'px'; });
+    // 保持当前选中，重新对齐几何
+    const x = active * baseW;
+    Lt = x; Rt = W - (x + baseW);
+    L = Lt; R = Rt; vL = vR = 0;
+    paint();
+  }
+
+  function paint(){
+    const val = 'inset(0px ' + R.toFixed(2) + 'px 0px ' + L.toFixed(2) + 'px round 9px)';
+    thumb.style.clipPath = val;
+    thumb.style.webkitClipPath = val;
+  }
+
+  function setActive(idx){
+    active = idx;
+    items.forEach((b, i) => {
+      b.setAttribute('aria-checked', String(i === idx));
+      b.tabIndex = i === idx ? 0 : -1;
+    });
+  }
+
+  function springParamsFor(direction){
+    // direction > 0 向右：前缘是右边界（R 变小→快），后缘是 L（慢）；反之对称
+    if (direction > 0) { wL = SLOW_W; zL = SLOW_Z; wR = FAST_W; zR = FAST_Z; }
+    else if (direction < 0) { wL = FAST_W; zL = FAST_Z; wR = SLOW_W; zR = SLOW_Z; }
+    else { wL = wR = FAST_W; zL = zR = FAST_Z; }
+  }
+
+  function wake(){
+    if (raf) return;
+    lastT = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function tick(now){
+    raf = 0;
+    if (REDUCED) {
+      L = Lt; R = Rt; vL = vR = 0; paint();
+      return;
+    }
+    const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
+    lastT = now;
+    const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+    const h = dt / steps;
+    const kL = wL * wL, cL = 2 * zL * wL;
+    const kR = wR * wR, cR = 2 * zR * wR;
+    for (let i = 0; i < steps; i++) {
+      vL += (-kL * (L - Lt) - cL * vL) * h;
+      vR += (-kR * (R - Rt) - cR * vR) * h;
+      L += vL * h;
+      R += vR * h;
+    }
+    // 边界与最大拉伸限制
+    if (L < 0) { L = 0; if (vL < 0) vL = 0; }
+    if (R < 0) { R = 0; if (vR < 0) vR = 0; }
+    const width = W - L - R;
+    if (width > baseW + MAX_STRETCH) {
+      const over = width - (baseW + MAX_STRETCH);
+      if (glideDir > 0) { L += over; if (vL < 0) vL = 0; }       // 向右滑：后缘 L 跟上
+      else if (glideDir < 0) { R += over; if (vR < 0) vR = 0; }  // 向左滑：后缘 R 跟上
+      else { L += over / 2; R += over / 2; }
+    }
+    if (width < 24) { // 极端情况不裁成负宽度
+      const mid = (L + R) / 2;
+      L = mid - 12; R = mid - 12;
+      vL = vR = 0;
+    }
+    paint();
+    if (Math.abs(L - Lt) > 0.03 || Math.abs(vL) > 0.6 || Math.abs(R - Rt) > 0.03 || Math.abs(vR) > 0.6) {
+      raf = requestAnimationFrame(tick);
+    } else {
+      L = Lt; R = Rt; vL = vR = 0; paint();
+    }
+  }
+
+  function glideTo(idx, fromCurrent){
+    const x = idx * baseW;
+    const newL = x, newR = W - (x + baseW);
+    const direction = Math.abs(newL - L) < 0.5 ? 0 : (newL > L ? 1 : -1);
+    glideDir = direction;
+    Lt = newL; Rt = newR;
+    if (!fromCurrent) { vL = 0; vR = 0; }
+    else {
+      // 把拖动速度带一点进弹簧，保持松手顺滑
+      vL = Math.max(-160, Math.min(160, vL));
+      vR = Math.max(-160, Math.min(160, vR));
+    }
+    springParamsFor(direction);
+    if (REDUCED) { L = Lt; R = Rt; vL = vR = 0; paint(); return; }
+    wake();
+  }
+
+  function select(idx, focus){
+    idx = Math.max(0, Math.min(N - 1, idx));
+    if (idx === active && !dragging) { setActive(idx); if (focus) items[idx].focus(); return; }
+    setActive(idx);
+    glideTo(idx, false);
+    if (focus) items[idx].focus();
+  }
+
+  function indexFromPointer(clientX){
+    const r = seg.getBoundingClientRect();
+    const rel = clientX - r.left - left0;
+    return Math.max(0, Math.min(N - 1, Math.round((rel - baseW / 2) / baseW)));
+  }
+
+  // 指针按下：先不抢指针、不跳位，移动超过 4px 才进入拖动
+  seg.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    suppressClick = false; moved = false; dragging = false;
+    downX = e.clientX; downY = e.clientY;
+    pid = e.pointerId;
+  });
+
+  seg.addEventListener('pointermove', (e) => {
+    if (pid === null || e.pointerId !== pid) return;
+    const dx = e.clientX - downX, dy = e.clientY - downY;
+    if (!dragging) {
+      if (Math.hypot(dx, dy) < 4) return;
+      moved = true; suppressClick = true; dragging = true;
+      seg.classList.add('is-dragging');
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      vL = vR = 0;
+      try { seg.setPointerCapture(pid); } catch(_) {}
+      const r0 = seg.getBoundingClientRect();
+      const cxNow = r0.left + 4 + L + baseW / 2;
+      // 按在滑块上：保持抓取偏移；按在滑块外：把滑块移到手指下再跟手
+      const onThumb = downX >= r0.left + 4 + L && downX <= r0.left + 4 + W - R;
+      grabOffset = onThumb ? downX - cxNow : 0;
+    }
+    const r = seg.getBoundingClientRect();
+    const cx = Math.max(4 + baseW / 2, Math.min(4 + W - baseW / 2, e.clientX - r.left - grabOffset));
+    // 拖动时 1:1 跟手：滑块保持槽宽，中心跟随指针
+    L = cx - baseW / 2 - 4;
+    R = W - baseW - L;
+    paint();
+  });
+
+  function endDrag(e){
+    if (pid === null || (e && e.pointerId !== undefined && e.pointerId !== pid)) return;
+    const wasMoved = moved;
+    pid = null;
+    try { seg.releasePointerCapture(e.pointerId); } catch(_) {}
+    if (!wasMoved) {
+      dragging = false; seg.classList.remove('is-dragging');
+      // 没移动：当作点击，选中手指下的分段（不依赖 setPointerCapture 后的 click 目标）
+      const idx = indexFromPointer(e.clientX);
+      select(idx, false);
+      return;
+    }
+    dragging = false; seg.classList.remove('is-dragging');
+    const r = seg.getBoundingClientRect();
+    const center = e.clientX - r.left - grabOffset;
+    const idx = Math.max(0, Math.min(N - 1, Math.round((center - 4 - baseW / 2) / baseW)));
+    const targetL = idx * baseW;
+    const targetR = W - (targetL + baseW);
+    const direction = Math.abs(targetL - L) < 0.5 ? 0 : (targetL > L ? 1 : -1);
+    glideDir = direction;
+    setActive(idx);
+    Lt = targetL; Rt = targetR;
+    springParamsFor(direction);
+    vL = 0; vR = 0;
+    if (REDUCED) { L = targetL; R = targetR; paint(); }
+    else wake();
+    setTimeout(() => { suppressClick = false; }, 80);
+  }
+  seg.addEventListener('pointerup', endDrag);
+  seg.addEventListener('pointercancel', endDrag);
+
+  items.forEach((btn, i) => {
+    btn.addEventListener('click', (e) => {
+      if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+      select(i, false);
+    });
+    btn.addEventListener('keydown', (e) => {
+      let next = null;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % N;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i - 1 + N) % N;
+      if (e.key === 'Home') next = 0;
+      if (e.key === 'End') next = N - 1;
+      if (next !== null) {
+        e.preventDefault();
+        select(next, true);
+      }
+    });
+  });
+
+  // 尺寸变化：重排拷贝层并即时对齐
+  if (typeof ResizeObserver !== 'undefined') {
+    let firstRO = true;
+    new ResizeObserver(() => { if (firstRO) { firstRO = false; return; } measure(); }).observe(seg);
+  }
+  window.addEventListener('resize', measure);
+
+  measure();
+  setActive(active);
+})();
+</script>
+</body>
+</html>

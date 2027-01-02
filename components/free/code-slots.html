@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>验证码槽 · Code Slots（原创变体）</title>
+<!--
+  原创变体：Code Slots（验证码槽）
+  仅参考公开演示的交互机制：6 个 44×52 圆角槽，点击聚焦后当前槽高亮并出现光标；
+  输入数字从下方 +8px 弹入（落定约 0.3s，带轻回弹），一次粘贴时逐槽 20ms 错峰；
+  满 6 位后收拢成一枚浅绿成功胶囊并画出对勾；点击成功胶囊可重新输入。
+  配色、材质、校验文案与全部代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --slot:44px;
+    --gap:5px;
+    --h:52px;
+    --ink:#211b18;
+    --cream:#fbf3e7;
+    --brass:#c89e68;
+    --sage:#8ec9a8;
+    --sage-deep:#2c5a44;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg);
+  }
+  .wrap{display:flex;flex-direction:column;align-items:center;gap:18px}
+  .code{
+    position:relative;height:var(--h);
+    width:calc(var(--slot) * 6 + var(--gap) * 5);
+    outline:none;cursor:text;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .code__row{
+    position:absolute;inset:0;display:flex;justify-content:center;align-items:center;
+    pointer-events:none;
+  }
+  .slot{
+    position:relative;flex:0 0 auto;width:var(--slot);height:var(--h);margin:0 calc(var(--gap) / 2);
+    border-radius:12px;display:grid;place-items:center;overflow:hidden;
+    background:
+      radial-gradient(110% 120% at 24% 0%,rgba(255,238,212,.12),transparent 48%),
+      linear-gradient(180deg,#332a24 0%,#241d19 52%,#1b1512 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255,242,222,.18),
+      inset 0 -1px 0 rgba(0,0,0,.4),
+      0 10px 16px -10px rgba(48,34,22,.52),
+      0 3px 6px -4px rgba(48,34,22,.34),
+      0 0 0 1px rgba(33,26,21,.35);
+    transition:width .42s cubic-bezier(.65,0,.35,1),margin .42s cubic-bezier(.65,0,.35,1),
+      opacity .22s ease,transform .18s cubic-bezier(.22,1,.36,1),box-shadow .22s ease,background .22s ease;
+    will-change:width,opacity,transform;
+  }
+  .slot::before{
+    content:"";position:absolute;left:16%;right:16%;top:0;height:38%;border-radius:10px 10px 50% 50%;
+    background:linear-gradient(180deg,rgba(255,244,226,.12),transparent);pointer-events:none;
+  }
+  .slot__dash{
+    position:absolute;width:11px;height:2px;border-radius:1px;background:rgba(230,209,182,.34);
+    transition:opacity .15s ease;
+  }
+  .slot__caret{
+    position:absolute;width:2px;height:21px;border-radius:1px;
+    background:#f2c886;box-shadow:0 0 8px rgba(242,200,134,.7);opacity:0;
+  }
+  .code.is-focused .slot.is-active{
+    background:
+      radial-gradient(110% 120% at 24% 0%,rgba(255,240,214,.20),transparent 50%),
+      linear-gradient(180deg,#463a30 0%,#2e2520 52%,#211a16 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255,244,226,.28),
+      inset 0 0 0 1px rgba(214,172,112,.62),
+      0 12px 18px -10px rgba(48,34,22,.52),
+      0 0 18px -6px rgba(214,172,112,.42);
+    transform:translateY(-1px);
+  }
+  .code.is-focused .slot.is-active .slot__caret{opacity:1;animation:blink 1.06s steps(1,end) infinite}
+  .slot.is-active .slot__dash{opacity:0}
+  @keyframes blink{0%,52%{opacity:1}53%,100%{opacity:0}}
+  .digit{
+    position:relative;z-index:1;font-size:24px;font-weight:650;line-height:1;color:var(--cream);
+    font-family:"SF Mono",ui-monospace,"Cascadia Mono","Roboto Mono",Menlo,monospace;
+    text-shadow:0 1px 0 rgba(0,0,0,.45);
+    display:block;transform:translateY(0) scale(1);opacity:1;
+  }
+  .digit.pop{animation:digitIn .3s cubic-bezier(.2,.82,.3,1.08) both}
+  @keyframes digitIn{
+    0%{opacity:0;transform:translateY(8px) scale(.82)}
+    52%{opacity:1;transform:translateY(-1.8px) scale(1.05)}
+    100%{opacity:1;transform:translateY(0) scale(1)}
+  }
+  /* 成功胶囊 */
+  .wash{
+    position:absolute;left:50%;top:50%;width:190px;height:54px;margin:-27px 0 0 -95px;
+    display:flex;align-items:center;justify-content:center;gap:10px;border-radius:27px;
+    background:
+      radial-gradient(100% 130% at 22% 0%,rgba(255,255,255,.62),transparent 54%),
+      linear-gradient(180deg,#c7ebd7 0%,#96cfb1 55%,#7fc09d 100%);
+    box-shadow:
+      0 16px 24px -14px rgba(45,86,64,.55),
+      0 5px 9px -5px rgba(45,86,64,.36),
+      inset 0 1px 0 rgba(255,255,255,.85),
+      inset 0 -1px 0 rgba(45,86,64,.20),
+      0 0 0 1px rgba(70,128,98,.35);
+    color:var(--sage-deep);font-size:13.5px;font-weight:700;letter-spacing:.1em;
+    opacity:0;transform:scale(.86);pointer-events:none;
+    transition:opacity .24s ease,transform .36s cubic-bezier(.2,1.25,.35,1);
+    will-change:opacity,transform;
+  }
+  .wash::after{
+    content:"";position:absolute;inset:2px;border-radius:25px;pointer-events:none;
+    background:linear-gradient(106deg,transparent 32%,rgba(255,255,255,.5) 48%,transparent 62%);
+    background-size:220% 100%;background-position:130% 0;
+  }
+  .wash svg{width:22px;height:22px;display:block}
+  .wash .tick{stroke:#234b39;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:22;stroke-dashoffset:22}
+  .code[data-status="success"] .wash{opacity:1;transform:scale(1);pointer-events:auto;cursor:pointer}
+  .code[data-status="success"] .wash::after{animation:washGlint .9s .25s ease-out both}
+  @keyframes washGlint{from{background-position:130% 0}to{background-position:-40% 0}}
+  .code[data-status="success"] .wash .tick{animation:tickDraw .34s .26s cubic-bezier(.3,.7,.3,1) forwards}
+  @keyframes tickDraw{to{stroke-dashoffset:0}}
+  .code[data-status="success"] .slot{width:0;margin:0;opacity:0;transform:scale(.86)}
+  .code[data-status="success"] .slot.is-active{box-shadow:none;transform:none}
+  .code[data-status="success"] .code__row{pointer-events:none}
+  .code__input{
+    position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;outline:0;padding:0;
+    font-size:16px;background:transparent;caret-color:transparent;z-index:3;cursor:text;
+    border-radius:12px;
+  }
+  .code[data-status="success"] .code__input{cursor:pointer}
+  .code:focus-within{outline:none}
+  @media (max-width:480px){
+    .stage{padding:18px}
+    :root{--slot:40px;--gap:5px;--h:48px}
+    .slot{border-radius:11px}
+    .digit{font-size:22px}
+    .wash{width:176px;height:50px;margin:-25px 0 0 -88px;border-radius:25px;font-size:12.5px}
+    .wash::after{border-radius:23px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .digit.pop{animation:none}
+    .code.is-focused .slot.is-active .slot__caret{animation:none}
+    .slot,.wash{transition-duration:.01s}
+    .code[data-status="success"] .wash::after{animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="wrap">
+    <div class="code" id="code" data-status="idle">
+      <div class="code__row" aria-hidden="true">
+        <div class="slot"><span class="slot__dash"></span><span class="slot__caret"></span><span class="digit"></span></div>
+        <div class="slot"><span class="slot__dash"></span><span class="slot__caret"></span><span class="digit"></span></div>
+        <div class="slot"><span class="slot__dash"></span><span class="slot__caret"></span><span class="digit"></span></div>
+        <div class="slot"><span class="slot__dash"></span><span class="slot__caret"></span><span class="digit"></span></div>
+        <div class="slot"><span class="slot__dash"></span><span class="slot__caret"></span><span class="digit"></span></div>
+        <div class="slot"><span class="slot__dash"></span><span class="slot__caret"></span><span class="digit"></span></div>
+      </div>
+      <div class="wash" id="wash" role="button" aria-label="校验通过，点击重新输入">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="rgba(255,255,255,.42)"/><path class="tick" d="M7.6 12.4l3 3 5.8-6.4"/></svg>
+        <span>校验通过</span>
+      </div>
+      <input class="code__input" id="input" type="text" inputmode="numeric" autocomplete="one-time-code"
+             pattern="[0-9]*" maxlength="6" aria-label="六位验证码" spellcheck="false">
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const code = document.getElementById('code');
+  const input = document.getElementById('input');
+  const wash = document.getElementById('wash');
+  const slots = Array.from(code.querySelectorAll('.slot'));
+  const digits = slots.map(s => s.querySelector('.digit'));
+  let value = '';
+  let successTimer = 0;
+
+  function paintDigits(){
+    digits.forEach((d, i) => { d.textContent = value[i] || ''; });
+    slots.forEach((s, i) => {
+      s.classList.toggle('is-active', document.activeElement === input && !code.classList.contains('is-success') && i === value.length);
+    });
+  }
+
+  function popDigit(i, delay){
+    const d = digits[i];
+    if (!d.textContent) return;
+    if (REDUCED) return;
+    d.classList.remove('pop');
+    // 强制重排，保证连续输入同一槽也会重新弹
+    void d.offsetWidth;
+    d.style.animationDelay = (delay || 0) + 'ms';
+    d.classList.add('pop');
+  }
+
+  function reset(clear){
+    clearTimeout(successTimer);
+    code.classList.remove('is-success');
+    code.dataset.status = 'idle';
+    wash.style.pointerEvents = '';
+    if (clear) { value = ''; input.value = ''; }
+    paintDigits();
+  }
+
+  function finish(){
+    code.classList.add('is-success');
+    code.dataset.status = 'success';
+    slots.forEach(s => s.classList.remove('is-active'));
+    input.blur();
+  }
+
+  input.addEventListener('focus', () => {
+    if (code.dataset.status === 'success') { reset(true); }
+    code.classList.add('is-focused');
+    paintDigits();
+  });
+
+  input.addEventListener('blur', () => {
+    code.classList.remove('is-focused');
+    paintDigits();
+  });
+
+  input.addEventListener('input', () => {
+    if (code.dataset.status === 'success') reset(true);
+    const clean = input.value.replace(/\D/g, '').slice(0, 6);
+    const old = value;
+    if (input.value !== clean) input.value = clean;
+    if (clean === old) { paintDigits(); return; }
+
+    const grew = clean.length > old.length;
+    let firstChanged = 0;
+    while (firstChanged < clean.length && firstChanged < old.length && clean[firstChanged] === old[firstChanged]) firstChanged++;
+    value = clean;
+    paintDigits();
+
+    if (grew && !REDUCED) {
+      const cascade = clean.length - firstChanged > 1;
+      for (let i = firstChanged; i < clean.length; i++) {
+        popDigit(i, cascade ? (i - firstChanged) * 20 : 0);
+      }
+    }
+
+    if (value.length === 6) {
+      // 等最后一位落定再收拢成成功胶囊
+      clearTimeout(successTimer);
+      successTimer = setTimeout(finish, REDUCED ? 30 : 390);
+    }
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && code.dataset.status === 'success') {
+      e.preventDefault(); reset(true); input.focus();
+    }
+  });
+
+  wash.addEventListener('click', (e) => {
+    if (code.dataset.status !== 'success') return;
+    e.stopPropagation();
+    reset(true);
+    input.focus();
+  });
+
+  code.addEventListener('pointerdown', () => {
+    if (code.dataset.status === 'success') {
+      // 成功态点击任意处：重置并聚焦
+      reset(true);
+      input.focus();
+    }
+  });
+
+  // 手机粘贴事件兜底（部分浏览器粘贴不触发 beforeinput 的数值清洗）
+  input.addEventListener('paste', () => {
+    setTimeout(() => {
+      const clean = input.value.replace(/\D/g, '').slice(0, 6);
+      if (clean !== input.value) {
+        input.value = clean;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }, 0);
+  });
+
+  // 初始：第一槽显示短横，聚焦后显示光标
+  paintDigits();
+})();
+</script>
+</body>
+</html>

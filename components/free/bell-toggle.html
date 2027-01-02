@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>青钟通知 · Bell Toggle（原创变体）</title>
+<!--
+  原创变体：Bell Toggle（铃铛开关）
+  仅参考公开演示的交互机制：整个开关按下 0.97；点击切换时底色/文字 200ms 反转，
+  标签交叉淡化（旧字上移 3px 模糊、新字从下 3px 回位）200ms；外层槽宽固定，
+  胶囊 127→169px 居中伸缩无回弹；铃铛 820ms 五次衰减摆动（-17°→+13.6°→-10.2°
+  →+6.8°→-3.4°→0°），两侧声波弧线错峰脉冲。
+  结构、配色、材质、代码均为从零原创，不包含参考站源码或素材。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    background:var(--host-bg,transparent);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg,transparent);
+  }
+  .bell-root{
+    display:flex;align-items:center;justify-content:center;height:44px;
+    transform:scale(1);
+    transition:transform .16s cubic-bezier(.23,1,.32,1);
+    will-change:transform;
+  }
+  .bell-root.pressing{transform:scale(.97);}
+  .bell{
+    --w:128px;
+    position:relative;display:block;height:44px;width:var(--w);padding:0;border:0;
+    background:transparent;color:#f4f1e8;font:inherit;cursor:pointer;outline:none;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+    user-select:none;-webkit-user-select:none;
+    transition:width .2s cubic-bezier(.23,1,.32,1),color .2s ease;
+    border-radius:22px;
+  }
+  .bell[aria-pressed="true"]{color:#182723;}
+  .pill{
+    position:absolute;inset:0;border-radius:22px;overflow:hidden;isolation:isolate;
+    box-shadow:
+      0 12px 22px -12px rgba(17,36,32,.55),
+      0 4px 8px -5px rgba(17,36,32,.40),
+      inset 0 1px 0 rgba(255,255,255,.20),
+      inset 0 -1px 0 rgba(0,0,0,.30);
+    transition:box-shadow .2s ease;
+  }
+  .bell[aria-pressed="true"] .pill{
+    box-shadow:
+      0 12px 22px -12px rgba(43,49,41,.42),
+      0 4px 8px -5px rgba(43,49,41,.26),
+      inset 0 1px 0 rgba(255,255,255,.85),
+      inset 0 -1px 0 rgba(90,74,48,.16);
+  }
+  .bg{position:absolute;inset:0;border-radius:inherit;}
+  .bg-idle{
+    background:
+      radial-gradient(120% 150% at 22% 0%,rgba(124,205,188,.24),transparent 48%),
+      linear-gradient(180deg,#23473f 0%,#17332d 52%,#0f241f 100%);
+  }
+  .bg-on{
+    background:
+      radial-gradient(120% 150% at 22% 0%,rgba(255,255,255,.85),transparent 52%),
+      linear-gradient(180deg,#fbf6e9 0%,#f0e7d5 56%,#e2d6bf 100%);
+    opacity:0;transition:opacity .2s ease;
+  }
+  .bell[aria-pressed="true"] .bg-on{opacity:1;}
+  .bg::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);
+    pointer-events:none;
+  }
+  .bell[aria-pressed="true"] .bg-on::after{box-shadow:inset 0 0 0 1px rgba(63,143,134,.28);}
+  .sheen{
+    position:absolute;top:-30%;left:0;width:42%;height:160%;pointer-events:none;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.34),transparent);
+    transform:translateX(-180%) skewX(-18deg);
+    animation:bellSheen 6.8s ease-in-out infinite;
+  }
+  @keyframes bellSheen{
+    0%,66%{transform:translateX(-180%) skewX(-18deg);opacity:0}
+    72%{opacity:.55}
+    87%,100%{transform:translateX(350%) skewX(-18deg);opacity:0}
+  }
+
+  .content{
+    position:absolute;left:0;top:0;height:100%;display:flex;align-items:center;gap:10px;
+    padding-left:19px;width:max-content;pointer-events:none;
+  }
+  .icon{position:relative;width:18px;height:18px;flex:0 0 auto;display:block;}
+  .bellglyph{
+    position:relative;z-index:2;width:18px;height:18px;display:block;overflow:visible;
+    transform-origin:16% 16%;will-change:transform;
+  }
+  .bellglyph path{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+  .wave{
+    position:absolute;top:2px;width:13px;height:14px;opacity:0;pointer-events:none;z-index:1;
+    transform-origin:50% 50%;will-change:transform,opacity;
+  }
+  .wave path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;}
+  .wave-l{right:calc(100% - 4px);}
+  .wave-r{left:calc(100% - 4px);}
+
+  .faces{display:grid;align-items:center;}
+  .face{
+    grid-area:1/1;justify-self:start;white-space:nowrap;font-size:13.5px;font-weight:600;letter-spacing:.012em;line-height:18px;
+    will-change:opacity,transform,filter;
+    transition:opacity .2s ease,transform .2s cubic-bezier(.23,1,.32,1),filter .2s ease;
+  }
+  .face-off{opacity:1;transform:translateY(0);filter:blur(0);}
+  .face-on{opacity:0;transform:translateY(3px);filter:blur(2px);}
+  .bell[aria-pressed="true"] .face-off{opacity:0;transform:translateY(-3px);filter:blur(2px);}
+  .bell[aria-pressed="true"] .face-on{opacity:1;transform:translateY(0);filter:blur(0);}
+  .bell:focus-visible .pill{outline:2px solid rgba(63,143,134,.95);outline-offset:4px;}
+
+  @media (prefers-reduced-motion:reduce){
+    .sheen{animation:none;display:none}
+    .bell-root,.bell,.face,.bg-on{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bell-root">
+    <button type="button" class="bell" aria-pressed="false" aria-label="Notify me">
+      <span class="pill">
+        <span class="bg bg-idle"></span>
+        <span class="bg bg-on"></span>
+        <span class="sheen"></span>
+        <span class="content">
+          <span class="icon" aria-hidden="true">
+            <svg class="wave wave-l" viewBox="0 0 24 24"><path d="M9 8.2c2.2 2.2 2.2 5.4 0 7.6"/><path d="M12.6 5.2c4 4 4 10.6 0 14.6"/></svg>
+            <svg class="bellglyph" viewBox="0 0 24 24">
+              <path d="M12 3.4a5.1 5.1 0 0 0-5.1 5.1v3.1c0 .9-.3 1.7-.9 2.4l-.8.9c-.4.5 0 1.2.6 1.2h12.4c.6 0 1-.7.6-1.2l-.8-.9c-.6-.7-.9-1.5-.9-2.4V8.5A5.1 5.1 0 0 0 12 3.4Z"/>
+              <path d="M9.9 18.2a2.3 2.3 0 0 0 4.2 0"/>
+            </svg>
+            <svg class="wave wave-r" viewBox="0 0 24 24"><path d="M15 8.2c-2.2 2.2-2.2 5.4 0 7.6"/><path d="M11.4 5.2c-4 4-4 10.6 0 14.6"/></svg>
+          </span>
+          <span class="faces">
+            <span class="face face-off">Notify me</span>
+            <span class="face face-on">You'll be notified</span>
+          </span>
+        </span>
+      </span>
+    </button>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.querySelector('.bell-root');
+  const el = document.querySelector('.bell');
+  const glyph = el.querySelector('.bellglyph');
+  const waveL = el.querySelector('.wave-l');
+  const waveR = el.querySelector('.wave-r');
+  const faceOff = el.querySelector('.face-off');
+  const faceOn = el.querySelector('.face-on');
+  const PAD = 19, ICON = 18, GAP = 10;
+  let on = false;
+  let pressing = false;
+
+  const offW = Math.ceil(PAD * 2 + ICON + GAP + faceOff.getBoundingClientRect().width);
+  const onW = Math.ceil(PAD * 2 + ICON + GAP + faceOn.getBoundingClientRect().width);
+  root.style.width = Math.max(offW, onW) + 'px';
+  el.style.setProperty('--w', offW + 'px');
+  el.style.width = offW + 'px';
+
+  function ring() {
+    if (REDUCED) return;
+    glyph.getAnimations().forEach(a => a.cancel());
+    glyph.animate([
+      { transform: 'rotate(0deg)', easing: 'cubic-bezier(.77,0,.175,1)' },
+      { transform: 'rotate(-17deg)', offset: 0.0682, easing: 'cubic-bezier(.77,0,.175,1)' },
+      { transform: 'rotate(13.6deg)', offset: 0.1774, easing: 'cubic-bezier(.77,0,.175,1)' },
+      { transform: 'rotate(-10.2deg)', offset: 0.2972, easing: 'cubic-bezier(.77,0,.175,1)' },
+      { transform: 'rotate(6.8deg)', offset: 0.4326, easing: 'cubic-bezier(.77,0,.175,1)' },
+      { transform: 'rotate(-3.4deg)', offset: 0.5944, easing: 'cubic-bezier(.77,0,.175,1)' },
+      { transform: 'rotate(0deg)', offset: 1 }
+    ], { duration: 820, fill: 'none' });
+
+    const left = [
+      { offset: 0, opacity: 0, transform: 'scale(.60)' },
+      { offset: .09, opacity: 0, transform: 'scale(.60)' },
+      { offset: .17, opacity: .75, transform: 'scale(.725)' },
+      { offset: .256, opacity: .65, transform: 'scale(.893)' },
+      { offset: .341, opacity: .05, transform: 'scale(.57)' },
+      { offset: .427, opacity: .49, transform: 'scale(.80)' },
+      { offset: .512, opacity: .32, transform: 'scale(.96)' },
+      { offset: .598, opacity: .14, transform: 'scale(1.12)' },
+      { offset: .683, opacity: .15, transform: 'scale(.73)' },
+      { offset: .768, opacity: .13, transform: 'scale(.90)' },
+      { offset: .854, opacity: .065, transform: 'scale(1.07)' },
+      { offset: 1, opacity: 0, transform: 'scale(.92)' }
+    ];
+    const right = [
+      { offset: 0, opacity: 0, transform: 'scale(.60)' },
+      { offset: .17, opacity: 0, transform: 'scale(.60)' },
+      { offset: .256, opacity: .38, transform: 'scale(.66)' },
+      { offset: .341, opacity: .60, transform: 'scale(.84)' },
+      { offset: .427, opacity: .33, transform: 'scale(1.025)' },
+      { offset: .512, opacity: .23, transform: 'scale(.68)' },
+      { offset: .598, opacity: .26, transform: 'scale(.90)' },
+      { offset: .683, opacity: .15, transform: 'scale(1.04)' },
+      { offset: .768, opacity: .07, transform: 'scale(1.15)' },
+      { offset: .854, opacity: .01, transform: 'scale(1.24)' },
+      { offset: 1, opacity: 0, transform: 'scale(1.1)' }
+    ];
+    waveL.getAnimations().forEach(a => a.cancel());
+    waveR.getAnimations().forEach(a => a.cancel());
+    waveL.animate(left, { duration: 820, easing: 'linear', fill: 'none' });
+    waveR.animate(right, { duration: 820, easing: 'linear', fill: 'none' });
+  }
+
+  function setOn(next) {
+    on = next;
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.setAttribute('aria-label', on ? "You'll be notified" : 'Notify me');
+    el.style.setProperty('--w', (on ? onW : offW) + 'px');
+    el.style.width = (on ? onW : offW) + 'px';
+    ring();
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pressing = true; root.classList.add('pressing');
+  });
+  const release = () => { if (pressing) { pressing = false; root.classList.remove('pressing'); } };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('pointerleave', release);
+  el.addEventListener('click', () => setOn(!on));
+  el.addEventListener('contextmenu', e => e.preventDefault());
+})();
+</script>
+</body>
+</html>

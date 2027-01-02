@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>弹力开关 · Squish Switch（原创变体）</title>
+<!--
+  原创变体：Squish Switch（弹力开关）
+  参考方向：ReactBits /micro/squish-switch 的“拨动越快拉伸越多、碰端压扁回弹”机制。
+  本文件为从零原创实现：结构、配色、材质、代码与交互物理均为自有，不包含参考站源码或素材。
+
+  取样四值（自定，浅底暖金属家族）：
+    bg        #efeee9  纯色预览底（可被宿主 --host-bg 覆盖）
+    ink       #2a2119  深墨暖棕（玻璃芯）
+    accent    #d9a46b  铜金强调（开启态）
+    secondary #f4ead7  珍珠象牙（滑块）
+  层次：L1 通用微交互组件 / 单件组件本体，无整页外壳。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    background:var(--host-bg,transparent);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* 舞台：只负责把组件摆在纯色底中央，可随宿主替换背景 */
+  .stage{
+    width:100%;
+    min-height:100svh;
+    display:grid;
+    place-items:center;
+    padding:24px;
+    background:var(--host-bg,transparent);
+  }
+
+  /* ── 开关外壳：香槟金属 conic 圈 + 黑曜玻璃面 ───────────────── */
+  .squish-switch{
+    --w:204px;
+    --h:96px;
+    --rim:3px;
+    --tw:64px;
+    --th:64px;
+    --copper:#d9a46b;
+    --hover:0;
+    --press:0;
+    --mx:.5;
+    --my:.32;
+    position:relative;
+    width:var(--w);
+    height:var(--h);
+    padding:0;
+    border:0;
+    border-radius:999px;
+    background:conic-gradient(from 208deg,
+      #fdf6ea 0deg,#e7d3b4 38deg,#a58a6a 106deg,#4a3828 172deg,
+      #ecd8b9 232deg,#ab9070 290deg,#513e2c 334deg,#fdf6ea 360deg);
+    box-shadow:
+      0 24px 34px -18px rgba(38,28,18,.58),
+      0 11px 17px -11px rgba(38,28,18,.48),
+      0 2px 4px rgba(32,22,12,.36),
+      0 0 0 .5px rgba(255,250,240,.62),
+      inset 0 1px 1px rgba(255,255,255,.7);
+    cursor:pointer;
+    outline:none;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+    transform:translateY(calc(var(--hover) * -1.5px))
+              scale(calc(1 + var(--hover) * .008 - var(--press) * .012));
+    will-change:transform;
+  }
+  .squish-switch[aria-checked="true"]{
+    box-shadow:
+      0 24px 34px -18px rgba(52,32,14,.62),
+      0 11px 17px -11px rgba(52,32,14,.5),
+      0 2px 4px rgba(32,22,12,.36),
+      0 0 0 .5px rgba(255,246,228,.7),
+      0 0 30px -8px rgba(217,164,107,.42),
+      inset 0 1px 1px rgba(255,255,255,.74);
+  }
+  .squish-switch:focus-visible{
+    outline:2px solid rgba(190,132,74,.95);
+    outline-offset:6px;
+  }
+
+  /* 玻璃面 */
+  .face{
+    position:absolute;
+    inset:var(--rim);
+    border-radius:999px;
+    overflow:hidden;
+    background:linear-gradient(180deg,#3a3027 0%,#1d1813 48%,#0b0907 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255,247,232,.3),
+      inset 0 0 0 1px rgba(0,0,0,.62),
+      inset 0 -14px 20px rgba(0,0,0,.62),
+      inset 0 9px 16px rgba(0,0,0,.3);
+  }
+  /* 内折射：顶亮底暗 */
+  .face::before{
+    content:"";
+    position:absolute;
+    inset:0;
+    border-radius:inherit;
+    background:
+      linear-gradient(180deg,rgba(255,248,236,.10) 0%,rgba(255,248,236,.03) 22%,transparent 40%),
+      linear-gradient(0deg,rgba(0,0,0,.34) 0%,transparent 46%);
+    pointer-events:none;
+    z-index:1;
+  }
+  /* 顶部弧面受光 */
+  .face::after{
+    content:"";
+    position:absolute;
+    left:13%;
+    top:5%;
+    width:74%;
+    height:38%;
+    border-radius:50%;
+    background:radial-gradient(closest-side,rgba(255,247,232,.22),rgba(255,244,224,.06) 52%,transparent 76%);
+    opacity:calc(.74 + var(--hover) * .16);
+    pointer-events:none;
+    z-index:3;
+  }
+
+  /* 凹槽轨道 */
+  .rail{
+    position:absolute;
+    inset:8px;
+    border-radius:999px;
+    overflow:hidden;
+    z-index:1;
+    background:linear-gradient(180deg,#1b1612 0%,#120f0c 54%,#0a0806 100%);
+    box-shadow:
+      inset 0 3px 7px rgba(0,0,0,.86),
+      inset 0 -1px 2px rgba(255,241,220,.1),
+      inset 0 0 0 1px rgba(0,0,0,.55);
+    transition:background .42s ease,box-shadow .42s ease;
+  }
+  .squish-switch[aria-checked="true"] .rail{
+    background:
+      radial-gradient(120% 150% at 76% 14%,rgba(255,227,184,.36) 0%,rgba(255,227,184,0) 48%),
+      linear-gradient(180deg,#3a2314 0%,#6d4528 46%,#996639 100%);
+    box-shadow:
+      inset 0 3px 7px rgba(38,16,4,.62),
+      inset 0 -1px 3px rgba(255,228,190,.32),
+      inset 0 0 0 1px rgba(255,224,186,.14),
+      0 0 22px rgba(217,164,107,.24);
+  }
+  /* 轨道底部反光细线 */
+  .rail::after{
+    content:"";
+    position:absolute;
+    left:10%;
+    right:10%;
+    bottom:1px;
+    height:2px;
+    border-radius:999px;
+    background:linear-gradient(90deg,transparent,rgba(255,232,198,.22) 30%,rgba(255,240,214,.38) 50%,rgba(255,232,198,.22) 70%,transparent);
+    opacity:.6;
+    pointer-events:none;
+  }
+
+  /* 轨道两端微光点：暗态左暗、亮态右亮，只做状态提示 */
+  .tip{
+    position:absolute;
+    top:50%;
+    width:5px;
+    height:5px;
+    margin-top:-2.5px;
+    border-radius:50%;
+    z-index:1;
+    pointer-events:none;
+    transition:background .4s ease,box-shadow .4s ease,opacity .4s ease;
+  }
+  .tip--off{left:11px;background:#6d5f50;opacity:.55}
+  .tip--on{right:11px;background:#5a4634;opacity:.55}
+  .squish-switch[aria-checked="true"] .tip--off{opacity:.22}
+  .squish-switch[aria-checked="true"] .tip--on{
+    background:#ffe0b6;
+    opacity:.95;
+    box-shadow:0 0 8px 2px rgba(255,206,150,.65);
+  }
+
+  /* ── 珍珠玻璃滑块（JS 只写 transform，不触发布局） ────────────── */
+  .thumb{
+    position:absolute;
+    left:0;
+    top:50%;
+    width:var(--tw);
+    height:var(--th);
+    margin-top:calc(var(--th) / -2);
+    border-radius:999px;
+    z-index:2;
+    pointer-events:none;
+    background:
+      radial-gradient(120% 92% at 30% 15%,rgba(255,255,252,.98) 0%,rgba(255,252,245,.68) 25%,rgba(255,250,240,0) 52%),
+      radial-gradient(82% 72% at 72% 84%,rgba(204,164,114,.48) 0%,rgba(204,164,114,0) 62%),
+      linear-gradient(180deg,#fffdf8 0%,#f5ebd8 42%,#dcc5a2 78%,#b3946c 100%);
+    box-shadow:
+      0 7px 12px rgba(0,0,0,.56),
+      0 2px 4px rgba(0,0,0,.42),
+      inset 0 2px 2px rgba(255,255,255,.96),
+      inset 0 -5px 8px rgba(105,74,40,.42),
+      inset 0 0 0 1px rgba(255,247,232,.56);
+    will-change:transform;
+  }
+  /* 滑块顶部弧形高光 */
+  .thumb::before{
+    content:"";
+    position:absolute;
+    left:18%;
+    top:5px;
+    width:64%;
+    height:24%;
+    border-radius:50%;
+    background:radial-gradient(closest-side,rgba(255,255,255,.92),rgba(255,255,255,.24) 58%,transparent 78%);
+    pointer-events:none;
+  }
+  /* 滑块底缘回光 */
+  .thumb::after{
+    content:"";
+    position:absolute;
+    left:16%;
+    right:16%;
+    bottom:4px;
+    height:2px;
+    border-radius:999px;
+    background:linear-gradient(90deg,transparent,rgba(255,241,216,.62) 32%,rgba(255,246,228,.78) 50%,rgba(255,241,216,.62) 68%,transparent);
+    pointer-events:none;
+  }
+  /* 中央铜质嵌芯：激活时亮起暖光 */
+  .core{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:15px;
+    height:15px;
+    margin:-7.5px 0 0 -7.5px;
+    border-radius:50%;
+    background:radial-gradient(circle at 34% 28%,#d9b996 0%,#a17952 44%,#5a3a20 100%);
+    box-shadow:
+      inset 0 1px 1px rgba(255,238,214,.58),
+      inset 0 -2px 3px rgba(30,16,8,.58),
+      0 0 0 1px rgba(255,240,216,.55),
+      0 0 0 2px rgba(72,46,24,.32),
+      0 1px 2px rgba(0,0,0,.42);
+    transition:background .36s ease,box-shadow .36s ease,transform .36s cubic-bezier(.22,1,.36,1);
+  }
+  .squish-switch[aria-checked="true"] .core{
+    background:radial-gradient(circle at 34% 28%,#fff1da 0%,#e7ad6e 42%,#a7612c 100%);
+    box-shadow:
+      inset 0 1px 1px rgba(255,248,236,.78),
+      inset 0 -2px 3px rgba(72,36,12,.5),
+      0 0 0 1px rgba(255,246,228,.7),
+      0 0 0 2px rgba(120,68,28,.34),
+      0 0 10px 2px rgba(255,190,124,.55),
+      0 1px 2px rgba(0,0,0,.35);
+    transform:scale(1.08);
+  }
+
+  /* 指针镜面高光（screen），只跟指针位置变，不产生几何抖动 */
+  .sheen{
+    position:absolute;
+    inset:0;
+    border-radius:inherit;
+    z-index:4;
+    pointer-events:none;
+    mix-blend-mode:screen;
+    opacity:calc(.2 + var(--hover) * .62 + var(--press) * .16);
+    background:radial-gradient(72px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+      rgba(255,244,224,.26),rgba(255,233,200,.06) 40%,transparent 68%);
+  }
+
+  @media (max-width:480px){
+    .squish-switch{--w:152px;--h:76px;--rim:3px;--tw:46px;--th:46px}
+    .rail{inset:7px}
+    .core{width:13px;height:13px;margin:-6.5px 0 0 -6.5px}
+    .thumb::before{top:4px}
+    .thumb::after{bottom:3px}
+    .tip{width:4px;height:4px;margin-top:-2px}
+    .tip--off{left:9px}
+    .tip--on{right:9px}
+  }
+  @media (max-height:420px){
+    .squish-switch{--w:152px;--h:76px;--tw:46px;--th:46px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .squish-switch,.face,.rail,.tip,.core,.thumb{transition:none !important;animation:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <button class="squish-switch" type="button" role="switch" aria-checked="false" aria-label="弹力开关">
+    <span class="face" aria-hidden="true">
+      <span class="rail">
+        <span class="tip tip--off"></span>
+        <span class="tip tip--on"></span>
+        <span class="thumb"><span class="core"></span></span>
+      </span>
+    </span>
+    <span class="sheen" aria-hidden="true"></span>
+  </button>
+</div>
+<script>
+(() => {
+  'use strict';
+
+  const btn = document.querySelector('.squish-switch');
+  const face = btn.querySelector('.face');
+  const rail = btn.querySelector('.rail');
+  const thumb = btn.querySelector('.thumb');
+
+  const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  // 物理参数：一个临界阻尼弹簧驱动位置（单调，不抖）；拉伸/压扁都由速度与到位冲量派生
+  const SPRING_SEC = 0.44;
+  const OMEGA = 6.64 / SPRING_SEC;   // 临界阻尼 ω
+  const MAX_OVERDRAG = 0.035;        // 拖出端点时的橡皮筋上限（归一化）
+
+  const S = {
+    on: false,
+    x: 0,              // 归一化位置 0..1
+    v: 0,              // 归一化速度 /s
+    target: 0,
+    landed: true,
+    dragging: false,
+    pointerId: null,
+    downX: 0,
+    downT: 0,
+    startX: 0,
+    lastPX: 0,
+    lastT: 0,
+    velPx: 0,          // 平滑指针速度 px/s
+    moved: 0,
+    press: 0,
+    pressT: 0,
+    hover: 0,
+    hoverT: 0,
+    stretch: 0,        // 0..0.9 水平拉伸强度
+    squash: 0,         // 0..1 碰端压扁冲量
+    keyDown: false,
+    mx: 0.5,
+    my: 0.32,
+    // 几何（由 measure() 计算）
+    W: 0, H: 0, tw: 0, th: 0, pad: 0, D: 1
+  };
+
+  function measure() {
+    S.W = rail.clientWidth;
+    S.H = rail.clientHeight;
+    // offsetWidth/Height 不受 transform 影响
+    S.tw = thumb.offsetWidth;
+    S.th = thumb.offsetHeight;
+    // 水平可用内边距：与垂直保持同一视觉 5px 级（桌面实测 5px）
+    S.pad = Math.max(3, Math.round((S.H - S.th) / 2));
+    S.D = Math.max(1, S.W - S.pad * 2 - S.tw);
+  }
+
+  function paint() {
+    const sx = 1 + 0.32 * S.stretch + 0.045 * S.press - 0.14 * S.squash;
+    const sy = 1 - 0.05 * S.stretch - 0.065 * S.press + 0.075 * S.squash;
+
+    // 位置以归一化 x 映射到行程，并按当前宽度收在轨道内（碰到端点时自然像被墙托住）
+    const half = S.tw * sx / 2;
+    const minC = S.pad + half;
+    const maxC = S.W - S.pad - half;
+    let cx = S.pad + S.tw / 2 + S.x * S.D;
+    if (minC <= maxC) cx = clamp(cx, minC, maxC);
+    else cx = S.W / 2;
+
+    thumb.style.transform =
+      `translate3d(${(cx - S.tw / 2).toFixed(2)}px,0,0) scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
+    btn.style.setProperty('--hover', S.hover.toFixed(3));
+    btn.style.setProperty('--press', S.press.toFixed(3));
+    btn.style.setProperty('--mx', S.mx.toFixed(3));
+    btn.style.setProperty('--my', S.my.toFixed(3));
+    btn.dataset.x = S.x.toFixed(4);
+    btn.dataset.stretch = S.stretch.toFixed(3);
+    btn.dataset.squash = S.squash.toFixed(3);
+  }
+
+  function setOn(next, fromUser = true) {
+    S.on = !!next;
+    S.target = S.on ? 1 : 0;
+    btn.setAttribute('aria-checked', S.on ? 'true' : 'false');
+    if (REDUCED.matches) {
+      S.x = S.target;
+      S.v = 0;
+      S.stretch = 0;
+      S.squash = 0;
+      S.landed = true;
+      paint();
+    } else {
+      S.landed = false;
+      paint();
+    }
+  }
+
+  function land(target, impactSpeedPx) {
+    const imp = clamp(0.2 + impactSpeedPx / 1500, 0.2, 0.92);
+    S.squash = Math.max(S.squash, imp);
+    S.landed = true;
+  }
+
+  function softDrag(raw) {
+    // 拖出端点时加橡皮筋阻力，最多超出 MAX_OVERDRAG
+    if (raw < 0) return -MAX_OVERDRAG * (1 - Math.exp(raw * 9));
+    if (raw > 1) return 1 + MAX_OVERDRAG * (1 - Math.exp(-(raw - 1) * 9));
+    return raw;
+  }
+
+  function pointerMoveUpdate(e) {
+    const r = btn.getBoundingClientRect();
+    S.mx = clamp((e.clientX - r.left) / r.width, 0, 1);
+    S.my = clamp((e.clientY - r.top) / r.height, 0, 1);
+  }
+
+  // ── 指针交互 ───────────────────────────────────────────────
+  btn.addEventListener('pointerenter', (e) => {
+    S.hoverT = 1;
+    pointerMoveUpdate(e);
+  });
+  btn.addEventListener('pointermove', (e) => {
+    pointerMoveUpdate(e);
+    if (!S.dragging || e.pointerId !== S.pointerId) return;
+
+    const now = performance.now();
+    const dt = Math.max(1, now - S.lastT);
+    const inst = clamp((e.clientX - S.lastPX) / dt * 1000, -4200, 4200);
+    S.velPx = S.velPx * 0.52 + inst * 0.48;
+    S.lastPX = e.clientX;
+    S.lastT = now;
+    S.moved = Math.max(S.moved, Math.abs(e.clientX - S.downX));
+
+    const raw = S.startX + (e.clientX - S.downX) / S.D;
+    S.x = softDrag(raw);
+    S.v = 0;
+  });
+  btn.addEventListener('pointerleave', () => {
+    if (!S.dragging) S.hoverT = 0;
+  });
+
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (S.dragging) return;
+    e.preventDefault();
+    try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+    const now = performance.now();
+    S.dragging = true;
+    S.pointerId = e.pointerId;
+    S.downX = e.clientX;
+    S.downT = now;
+    S.lastPX = e.clientX;
+    S.lastT = now;
+    S.velPx = 0;
+    S.moved = 0;
+    S.startX = S.x;
+    S.pressT = 1;
+    S.hoverT = 1;
+    S.landed = true;
+    S.v = 0;
+    pointerMoveUpdate(e);
+    paint();
+  });
+
+  function endDrag(e, cancelled) {
+    if (!S.dragging || (e && e.pointerId !== S.pointerId)) return;
+    try { if (e && btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId); } catch (_) {}
+    S.dragging = false;
+    S.pointerId = null;
+    S.pressT = S.keyDown ? 1 : 0;
+    // 触摸/手写笔抬起后不保留 hover 抬升与镜面高光
+    if (e && e.pointerType && e.pointerType !== 'mouse') S.hoverT = 0;
+
+    const now = performance.now();
+    const wasTap = !cancelled && S.moved < 6 && (now - S.downT) < 460;
+    if (cancelled) {
+      // 取消手势：回到当前逻辑状态
+      S.target = S.on ? 1 : 0;
+      S.v = 0;
+      S.x = clamp(S.x, 0, 1);
+      S.landed = REDUCED.matches;
+      if (S.landed) S.x = S.target;
+      paint();
+      return;
+    }
+    if (wasTap) {
+      setOn(!S.on);
+      return;
+    }
+
+    // 拖动/甩动收尾：看速度决定甩向哪端，否则就近吸附
+    let target;
+    if (Math.abs(S.velPx) > 430) target = S.velPx > 0 ? 1 : 0;
+    else target = S.x > 0.5 ? 1 : 0;
+
+    S.on = target === 1;
+    S.target = target;
+    btn.setAttribute('aria-checked', S.on ? 'true' : 'false');
+    S.v = clamp(S.velPx / S.D, -6.5, 6.5);
+    S.x = clamp(S.x, -MAX_OVERDRAG, 1 + MAX_OVERDRAG);
+
+    if (REDUCED.matches) {
+      S.x = S.target; S.v = 0; S.stretch = 0; S.squash = 0; S.landed = true;
+    } else {
+      S.landed = false;
+    }
+    paint();
+  }
+  btn.addEventListener('pointerup', (e) => endDrag(e, false));
+  btn.addEventListener('pointercancel', (e) => endDrag(e, true));
+  btn.addEventListener('lostpointercapture', (e) => {
+    if (S.dragging && e.pointerId === S.pointerId) endDrag(e, true);
+  });
+
+  // 阻止原生点击触发二次切换（点击逻辑统一在 pointerup 判定）
+  btn.addEventListener('click', (e) => e.preventDefault());
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ── 键盘 ───────────────────────────────────────────────────
+  btn.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      S.keyDown = true;
+      S.pressT = 1;
+      setOn(!S.on);
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'End') {
+      e.preventDefault();
+      if (!S.on) setOn(true);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown' || e.key === 'Home') {
+      e.preventDefault();
+      if (S.on) setOn(false);
+    }
+  });
+  btn.addEventListener('keyup', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      S.keyDown = false;
+      if (!S.dragging) S.pressT = 0;
+    }
+  });
+  btn.addEventListener('blur', () => {
+    S.keyDown = false;
+    S.hoverT = 0;
+    if (!S.dragging) S.pressT = 0;
+  });
+  window.addEventListener('blur', () => {
+    S.keyDown = false;
+    S.hoverT = 0;
+    if (S.dragging) endDrag(null, true);
+    else S.pressT = 0;
+  });
+
+  // ── 主循环 ─────────────────────────────────────────────────
+  let lastT = performance.now();
+  function frame(now) {
+    let dt = (now - lastT) / 1000;
+    lastT = now;
+    if (!(dt > 0)) dt = 1 / 60;
+    dt = Math.min(dt, 0.05);
+
+    const reduced = REDUCED.matches;
+    const hoverTarget = S.hoverT ? 1 : 0;
+    const pressTarget = (S.dragging || S.keyDown) ? 1 : 0;
+
+    if (reduced) {
+      S.hover = hoverTarget;
+      S.press = pressTarget;
+    } else {
+      S.hover += (hoverTarget - S.hover) * (1 - Math.exp(-dt * 18));
+      S.press += (pressTarget - S.press) * (1 - Math.exp(-dt * (pressTarget ? 34 : 18)));
+    }
+
+    if (S.dragging) {
+      // 指针停住后速度自然衰减，拉伸回平
+      S.velPx *= Math.exp(-dt * 11);
+      const stT = reduced ? 0 : clamp(Math.abs(S.velPx) / 950, 0, 0.95);
+      S.stretch += (stT - S.stretch) * (1 - Math.exp(-dt * 22));
+    } else if (!S.landed && !reduced) {
+      // 临界阻尼弹簧：固定子步 ≤1/120s，保持单调
+      const steps = Math.min(16, Math.max(1, Math.ceil(dt / (1 / 120))));
+      const h = dt / steps;
+      for (let i = 0; i < steps && !S.landed; i++) {
+        const a = OMEGA * OMEGA * (S.target - S.x) - 2 * OMEGA * S.v;
+        S.v += a * h;
+        S.x += S.v * h;
+
+        if (S.target === 1 && S.x >= 1) {
+          const sp = Math.abs(S.v) * S.D;
+          S.x = 1; S.v = 0;
+          land(1, sp);
+        } else if (S.target === 0 && S.x <= 0) {
+          const sp = Math.abs(S.v) * S.D;
+          S.x = 0; S.v = 0;
+          land(0, sp);
+        } else if (Math.abs(S.target - S.x) < 0.004 && Math.abs(S.v) < 0.14) {
+          S.x = S.target; S.v = 0;
+          land(S.target, 0.2 * S.D);
+        }
+      }
+      const stT = clamp(Math.abs(S.v) * S.D / 950, 0, 0.95);
+      S.stretch += (stT - S.stretch) * (1 - Math.exp(-dt * 22));
+    } else {
+      S.stretch += (0 - S.stretch) * (1 - Math.exp(-dt * 16));
+    }
+
+    if (S.squash > 0.0006) S.squash *= Math.exp(-dt * 7.6);
+    else S.squash = 0;
+
+    paint();
+    requestAnimationFrame(frame);
+  }
+
+  // 尺寸自适应：容器变化时重算行程，保持当前位置百分比
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => { measure(); paint(); }).observe(rail);
+  }
+  window.addEventListener('resize', () => { measure(); paint(); });
+
+  measure();
+  paint();
+  requestAnimationFrame(frame);
+
+  // 轻量测试钩子（不影响界面）
+  window.__SQUISH_SWITCH__ = {
+    get state() {
+      return {
+        on: S.on, x: S.x, v: S.v, target: S.target, landed: S.landed,
+        dragging: S.dragging, stretch: S.stretch, squash: S.squash,
+        press: S.press, hover: S.hover, D: S.D, W: S.W, H: S.H
+      };
+    },
+    getGeometry() {
+      const b = btn.getBoundingClientRect();
+      const t = thumb.getBoundingClientRect();
+      return { bx: b.x, by: b.y, bw: b.width, bh: b.height, tx: t.x, ty: t.y, tw: t.width, th: t.height, tcx: t.x + t.width / 2 };
+    }
+  };
+})();
+</script>
+</body>
+</html>

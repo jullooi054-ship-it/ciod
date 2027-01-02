@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>折纸发送按钮 · Fold Send（原创扁平变体）</title>
+<!--
+  原创变体：折纸发送按钮（Fold Send）
+  只参考公开演示的交互机制：点击 → 文案淡出虚化 → 胶囊收成小圆角块 → 纸飞机蓄势 →
+  向右上飞出带尾迹 → 绿勾回执展开 → 约 2.4s 自动复位。中文文案、图形、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --surface-dim:#1a1512;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.62);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+    --ok:#86b892;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .fs{
+    position:relative;display:block;width:166px;height:50px;margin:0;padding:0;border:0;border-radius:15px;
+    background:transparent;color:var(--ink);font:inherit;cursor:pointer;outline:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .fs:focus-visible{outline:1.5px solid var(--copper);outline-offset:3px}
+  .fs[data-state="fold"],.fs[data-state="wait"],.fs[data-state="fly"],.fs[data-state="done"]{cursor:default}
+  .fs__surface{
+    position:absolute;left:50%;top:0;height:50px;width:166px;margin-left:-83px;z-index:0;
+    border-radius:15px;background:var(--surface);border:1px solid var(--line);overflow:hidden;
+    box-shadow:0 10px 22px -18px rgba(0,0,0,.55);
+    transition:width .29s cubic-bezier(.22,.8,.28,1),margin-left .29s cubic-bezier(.22,.8,.28,1),
+      border-radius .29s ease,background-color .22s ease,transform .12s ease;
+  }
+  .fs__surface::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(106deg,transparent 38%,rgba(255,246,232,.055) 50%,transparent 62%);
+    background-size:260% 100%;background-position:135% 0;
+    animation:fsSheen 8.8s ease-in-out infinite;
+  }
+  @keyframes fsSheen{0%,34%{background-position:135% 0}72%,100%{background-position:-60% 0}}
+  .fs[data-state="ready"]:active .fs__surface{transform:scale(.98);background:var(--surface-2)}
+  .fs.is-compact .fs__surface{width:62px;margin-left:-31px;border-radius:25px}
+  .fs[data-state="fly"] .fs__surface{background:var(--surface-dim)}
+  .fs[data-state="done"] .fs__surface{
+    width:116px;margin-left:-58px;border-radius:15px;background:var(--surface);
+    transition:width .28s cubic-bezier(.2,1.18,.3,1),margin-left .28s cubic-bezier(.2,1.18,.3,1),
+      border-radius .28s ease,background-color .2s ease,transform .12s ease;
+  }
+  .fs__row{
+    position:relative;z-index:1;width:100%;height:50px;display:flex;align-items:center;
+    padding-left:36px;gap:12px;pointer-events:none;
+    transition:padding-left .3s cubic-bezier(.22,.8,.28,1),gap .24s ease;
+  }
+  .fs.is-compact .fs__row{padding-left:calc(50% - 11.5px);gap:0}
+  .fs[data-state="done"] .fs__row{padding-left:45px;justify-content:flex-start;gap:8px}
+  .fs__tile{position:relative;flex:0 0 23px;width:23px;height:23px;display:grid;place-items:center}
+  .fs__plane{
+    position:absolute;inset:0;display:grid;place-items:center;opacity:1;
+    transition:opacity .12s ease;will-change:transform,opacity;
+  }
+  .fs__plane svg{display:block;width:23px;height:23px;overflow:visible;filter:drop-shadow(0 1px 1.5px rgba(20,14,10,.55)) drop-shadow(0 0 1px rgba(20,14,10,.65))}
+  .fs[data-state="done"] .fs__plane{opacity:0}
+  .fs[data-state="wait"] .fs__plane{animation:fsWobble .62s ease-in-out infinite alternate}
+  @keyframes fsWobble{from{transform:rotate(-2.2deg) translateY(-.5px)}to{transform:rotate(2.2deg) translateY(.5px)}}
+  .fs[data-state="fly"] .fs__plane{animation:fsFly .34s cubic-bezier(.25,.6,.3,1) forwards}
+  @keyframes fsFly{
+    0%{transform:translate(0,0) rotate(0deg) scale(1);opacity:1}
+    55%{transform:translate(40px,-20px) rotate(-30deg) scale(.92);opacity:.95}
+    78%{transform:translate(35px,-17px) rotate(-24deg) scale(.94);opacity:.78}
+    100%{transform:translate(38px,-19px) rotate(-27deg) scale(.9);opacity:0}
+  }
+  .fs__trail{
+    position:absolute;right:50%;top:50%;width:26px;height:2px;border-radius:1px;pointer-events:none;
+    background:linear-gradient(90deg,rgba(192,139,85,0),rgba(192,139,85,.92));
+    transform-origin:100% 50%;transform:scaleX(0);opacity:0;
+  }
+  .fs[data-state="fly"] .fs__trail{animation:fsTrail .34s ease-out forwards}
+  @keyframes fsTrail{
+    0%{opacity:0;transform:scaleX(.15)}
+    40%{opacity:.8;transform:scaleX(1)}
+    100%{opacity:0;transform:scaleX(.6)}
+  }
+  .fs__check{
+    position:absolute;inset:0;width:23px;height:23px;fill:none;stroke:var(--ok);stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round;
+    opacity:0;transform:scale(.86) rotate(-5deg);pointer-events:none;
+    transition:opacity .14s ease,transform .24s cubic-bezier(.2,1.25,.3,1);
+  }
+  .fs__check path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .22s ease .05s}
+  .fs[data-state="done"] .fs__check{opacity:1;transform:scale(1) rotate(0deg)}
+  .fs[data-state="done"] .fs__check path{stroke-dashoffset:0}
+  .fs__label{
+    display:block;width:78px;overflow:hidden;white-space:nowrap;text-align:left;
+    opacity:1;filter:blur(0);will-change:opacity,filter;
+    transition:width .28s cubic-bezier(.22,.8,.28,1),opacity .08s linear,filter .08s linear;
+  }
+  .fs.is-compact .fs__label,.fs[data-state="fold"] .fs__label{width:0;opacity:0;filter:blur(3px)}
+  .fs[data-state="done"] .fs__label{
+    width:45px;opacity:1;filter:blur(0);
+    transition:width .26s cubic-bezier(.22,.8,.28,1),opacity .16s ease .1s,filter .16s ease .1s;
+  }
+  .fs__text{
+    display:inline-block;font-size:14.5px;font-weight:600;letter-spacing:.015em;line-height:20px;
+    transform:translateY(0);transition:transform .18s ease,opacity .16s ease;
+  }
+  .fs.is-compact .fs__text,.fs[data-state="fold"] .fs__text{transform:translateY(3px);opacity:0}
+  .fs[data-state="done"] .fs__text{transform:translateY(0);opacity:1}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (prefers-reduced-motion:reduce){
+    .fs__surface,.fs__row,.fs__plane,.fs__trail,.fs__check,.fs__check path,.fs__label,.fs__text{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <button type="button" class="fs" id="fs" data-state="ready" aria-label="发送消息" aria-busy="false" aria-disabled="false">
+    <span class="fs__surface" aria-hidden="true"></span>
+    <span class="fs__row" aria-hidden="true">
+      <span class="fs__tile">
+        <span class="fs__plane">
+          <span class="fs__trail"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.2 11.4 20.6 3.8c.9-.4 1.7.5 1.4 1.4l-5 16.2c-.3 1-1.6 1.1-2.2.3l-3.6-5.2-5.6-2.6c-.9-.4-.9-1.6-.2-2.1z"/>
+            <path d="m10.6 15.1 9.4-9.4"/>
+          </svg>
+        </span>
+        <svg class="fs__check" viewBox="0 0 24 24"><path pathLength="1" d="M5.4 12.6 10 17.2 18.8 7.8"/></svg>
+      </span>
+      <span class="fs__label"><span class="fs__text" id="fsText">发送消息</span></span>
+    </span>
+    <span class="sr" id="fsSr" role="status"></span>
+  </button>
+</div>
+<script>
+(() => {
+  const fs = document.getElementById('fs');
+  const text = document.getElementById('fsText');
+  const sr = document.getElementById('fsSr');
+
+  const COPY = { ready: '发送消息', busy: '正在发送', done: '已送达' };
+  const T_FOLD = 360, T_WAIT = 600, T_FLY = 340, T_DONE = 2400;
+  let state = 'ready';
+  let timers = [];
+
+  function clearTimers() {
+    timers.forEach(t => clearTimeout(t));
+    timers = [];
+  }
+  function after(ms, fn) { timers.push(setTimeout(fn, ms)); }
+
+  function go(next) {
+    state = next;
+    fs.dataset.state = next;
+    const busy = next === 'fold' || next === 'wait' || next === 'fly';
+    fs.setAttribute('aria-busy', String(busy));
+    fs.setAttribute('aria-disabled', String(next !== 'ready'));
+    fs.setAttribute('aria-label', next === 'ready' ? COPY.ready : next === 'done' ? COPY.done : COPY.busy);
+    sr.textContent = next === 'ready' ? '' : next === 'done' ? COPY.done : COPY.busy;
+  }
+
+  function start() {
+    if (state !== 'ready') return;
+    clearTimers();
+    text.textContent = COPY.ready;
+    fs.classList.remove('is-compact');
+    go('fold');
+    // 先让文字淡出虚化约 70ms，再收紧胶囊
+    after(70, () => { if (state === 'fold') fs.classList.add('is-compact'); });
+    after(T_FOLD, () => { if (state === 'fold') go('wait'); });
+    after(T_FOLD + T_WAIT, () => { if (state === 'wait') go('fly'); });
+    after(T_FOLD + T_WAIT + T_FLY, () => {
+      if (state !== 'fly') return;
+      text.textContent = COPY.done;
+      fs.classList.remove('is-compact');
+      go('done');
+    });
+    after(T_FOLD + T_WAIT + T_FLY + T_DONE, () => {
+      if (state !== 'done') return;
+      reset();
+    });
+  }
+
+  function reset() {
+    clearTimers();
+    fs.classList.remove('is-compact');
+    text.textContent = COPY.ready;
+    go('ready');
+  }
+
+  fs.addEventListener('click', start);
+
+  reset();
+})();
+</script>
+</body>
+</html>

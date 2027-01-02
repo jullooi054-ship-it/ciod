@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>访问密钥 · Key Reveal（原创扁平变体）</title>
+<!--
+  原创变体：访问密钥打码胶囊（Key Reveal）
+  只参考公开演示的交互机制：按住眼睛按钮立即显示明文，中间 9 位逐字淡入去模糊
+  （每字 210ms、相邻错开 16ms），松开立即打码；一直按住到 5 秒自动重新打码；
+  点复制把完整明文写入剪贴板，对勾反馈 1.6 秒。配色、文案、图标与代码从零原创，
+  表面为扁平轻薄处理（1px 细边 + 轻阴影，无厚包边/倒角/凸起底座）。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --ink:#f6efe4;
+    --line:rgba(246,239,228,.10);
+    --copper:#d3a573;
+    --sage:#86b892;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .kr{
+    position:relative;width:352px;max-width:calc(100vw - 32px);height:50px;border-radius:16px;
+    display:flex;align-items:center;padding:0 8px 0 13px;overflow:hidden;isolation:isolate;
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:0 10px 22px -18px rgba(40,28,18,.5);
+  }
+  .kr::after{
+    content:"";position:absolute;inset:0;border-radius:16px;pointer-events:none;z-index:2;
+    background:linear-gradient(108deg,transparent 40%,rgba(255,246,230,.055) 50%,transparent 60%);
+    background-size:240% 100%;background-position:130% 0;
+    animation:krSheen 8.5s ease-in-out infinite;
+  }
+  @keyframes krSheen{0%,26%{background-position:130% 0}66%,100%{background-position:-55% 0}}
+  .kr__key{
+    flex:0 0 18px;width:18px;height:18px;color:var(--copper);opacity:.78;position:relative;z-index:1;
+    animation:krBreathe 4.2s ease-in-out infinite;
+  }
+  .kr__key svg{display:block;width:18px;height:18px}
+  @keyframes krBreathe{0%,100%{opacity:.66}50%{opacity:.95}}
+  .kr__value{
+    flex:1 1 auto;min-width:0;margin-left:10px;height:24px;position:relative;z-index:1;
+    display:flex;align-items:center;overflow:hidden;
+    font:500 13.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    letter-spacing:.01em;color:var(--ink);
+  }
+  .kr__chars{display:flex;align-items:center;white-space:nowrap}
+  .kr__ch{position:relative;flex:0 0 10.4px;width:10.4px;height:24px;display:grid;place-items:center}
+  .kr__ch .c{opacity:0;filter:blur(3px);transition:none;will-change:opacity,filter}
+  .kr__ch .dot{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--ink);opacity:.82;transition:none}
+  .kr.is-open .kr__ch[data-h="1"] .c{
+    opacity:1;filter:blur(0);
+    transition:opacity .21s cubic-bezier(.22,1,.36,1) var(--d),filter .21s cubic-bezier(.22,1,.36,1) var(--d);
+  }
+  .kr.is-open .kr__ch[data-h="1"] .dot{opacity:0}
+  .kr__btn{
+    position:relative;z-index:1;flex:0 0 34px;width:34px;height:34px;margin-left:6px;padding:0;
+    border:1px solid rgba(246,239,228,.07);border-radius:10px;background:rgba(246,239,228,.055);
+    color:rgba(246,239,228,.82);cursor:pointer;display:grid;place-items:center;
+    -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
+    transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .14s cubic-bezier(.22,1,.36,1);
+  }
+  .kr__btn:hover{background:rgba(246,239,228,.10)}
+  .kr__btn:active{background:rgba(246,239,228,.15);transform:scale(.96)}
+  .kr__btn:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+  .kr__btn .ic{
+    position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+    transition:opacity .15s ease,transform .18s cubic-bezier(.22,1,.36,1);
+  }
+  .kr__btn .ic svg{display:block;width:16px;height:16px}
+  .kr__btn .ic--alt{opacity:0;transform:scale(.82)}
+  #eye{touch-action:none;-webkit-touch-callout:none}
+  #eye.is-holding{
+    color:var(--copper);background:rgba(211,165,115,.12);
+    border-color:rgba(211,165,115,.45);box-shadow:0 0 0 1px rgba(211,165,115,.42);
+  }
+  .kr.is-open #eye .ic--eye{opacity:0;transform:scale(.82)}
+  .kr.is-open #eye .ic--eyeoff{opacity:1;transform:none}
+  .kr__btn.is-copied{
+    color:var(--sage);background:rgba(134,184,146,.10);border-color:rgba(134,184,146,.38);
+  }
+  .kr__btn.is-copied .ic--copy{opacity:0;transform:scale(.82)}
+  .kr__btn.is-copied .ic--check{opacity:1;transform:none}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (max-width:380px){
+    .kr{padding-left:11px;padding-right:7px}
+    .kr__value{margin-left:8px}
+    .kr__btn{margin-left:5px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .kr::after,.kr__key{animation:none}
+    .kr__key{opacity:.85}
+    .kr__ch .c,.kr.is-open .kr__ch[data-h="1"] .c,.kr__btn,.kr__btn .ic{transition-duration:.01s;transition-delay:0s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="kr" id="kr">
+    <span class="kr__key" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="8" cy="15" r="3.6"/>
+        <path d="M10.6 12.4L19 4M15.2 7.8l2.4 2.4M12.8 10.2l1.8 1.8"/>
+      </svg>
+    </span>
+    <span class="kr__value" aria-hidden="true"><span class="kr__chars" id="chars"></span></span>
+    <button type="button" class="kr__btn" id="eye" aria-label="按住显示访问密钥">
+      <span class="ic ic--eye" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.4 12s3.6-6.2 9.6-6.2S21.6 12 21.6 12s-3.6 6.2-9.6 6.2S2.4 12 2.4 12z"/>
+          <circle cx="12" cy="12" r="2.7"/>
+        </svg>
+      </span>
+      <span class="ic ic--eyeoff ic--alt" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 10.4c1.9 3 4.7 4.6 8 4.6 1 0 2-.2 2.9-.5"/>
+          <path d="M20 10.4c-1.4 2.2-3.3 3.6-5.6 4.3"/>
+          <path d="M6.4 14.2L5 16.2M9.6 15.6l-.8 2.2M13.6 15.8l.8 2.2M17 14.8l1.4 1.9"/>
+        </svg>
+      </span>
+    </button>
+    <button type="button" class="kr__btn" id="copy" aria-label="复制访问密钥">
+      <span class="ic ic--copy" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="8" y="8" width="11.2" height="11.2" rx="2.6"/>
+          <path d="M15.6 8V6.6A2.6 2.6 0 0 0 13 4H6.6A2.6 2.6 0 0 0 4 6.6V13a2.6 2.6 0 0 0 2.6 2.6H8"/>
+        </svg>
+      </span>
+      <span class="ic ic--check ic--alt" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5.2 12.8l4.3 4.2L18.8 7.4"/>
+        </svg>
+      </span>
+    </button>
+    <span class="sr" id="sr" aria-live="polite">访问密钥已隐藏</span>
+  </div>
+</div>
+<script>
+(() => {
+  const KEY = 'ak_7Kp2Mv9QxR4t8';
+  const PREFIX = 3, HIDDEN = 9, HOLD_MAX = 5000, COPY_MS = 1600;
+  const root = document.getElementById('kr');
+  const chars = document.getElementById('chars');
+  const eye = document.getElementById('eye');
+  const copyBtn = document.getElementById('copy');
+  const sr = document.getElementById('sr');
+
+  /* 固定 16 个等宽字符格：前 3 明文、中间 9 打码（按住逐字揭示）、后 4 明文 */
+  for (let i = 0; i < KEY.length; i++) {
+    const cell = document.createElement('span');
+    cell.className = 'kr__ch';
+    const hidden = i >= PREFIX && i < PREFIX + HIDDEN;
+    if (hidden) {
+      cell.dataset.h = '1';
+      cell.style.setProperty('--d', ((i - PREFIX) * 16) + 'ms');
+      const letter = document.createElement('span');
+      letter.className = 'c';
+      letter.textContent = KEY[i];
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      cell.append(letter, dot);
+    } else {
+      cell.textContent = KEY[i];
+    }
+    chars.appendChild(cell);
+  }
+
+  let hideTimer = 0;
+  let copyTimer = 0;
+  let held = false;
+
+  function reveal() {
+    clearTimeout(hideTimer);
+    root.classList.add('is-open');
+    eye.classList.add('is-holding');
+    eye.setAttribute('aria-label', '松开隐藏访问密钥');
+    sr.textContent = '访问密钥：' + KEY;
+    hideTimer = setTimeout(hideNow, HOLD_MAX);
+  }
+  function hideNow() {
+    clearTimeout(hideTimer);
+    root.classList.remove('is-open');
+    eye.classList.remove('is-holding');
+    eye.setAttribute('aria-label', '按住显示访问密钥');
+    sr.textContent = '访问密钥已隐藏';
+  }
+
+  /* 鼠标/触屏：按下即揭示，任意位置松手立即打码（含按住到 5 秒自动隐藏后再松手） */
+  eye.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    held = true;
+    try { eye.setPointerCapture(e.pointerId); } catch (_) {}
+    reveal();
+  });
+  const release = () => {
+    if (!held) return;
+    held = false;
+    hideNow();
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  window.addEventListener('blur', () => { held = false; hideNow(); });
+  eye.addEventListener('click', e => e.preventDefault());
+  eye.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* 键盘：按住 Enter/Space 等价按住，松开立即打码 */
+  eye.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (!held) { held = true; reveal(); }
+  });
+  eye.addEventListener('keyup', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    release();
+  });
+  eye.addEventListener('blur', () => { if (held) release(); });
+
+  /* 复制：打码时也复制完整明文，对勾反馈 1.6 秒后回位 */
+  function showCopied(ok) {
+    copyBtn.classList.add('is-copied');
+    copyBtn.setAttribute('aria-label', ok ? '已复制访问密钥' : '复制失败，请重试');
+    sr.textContent = ok ? '已复制访问密钥' : '复制失败，请重试';
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copyBtn.classList.remove('is-copied');
+      copyBtn.setAttribute('aria-label', '复制访问密钥');
+    }, COPY_MS);
+  }
+  function legacyCopy() {
+    const ta = document.createElement('textarea');
+    ta.value = KEY;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  copyBtn.addEventListener('click', () => {
+    const done = ok => showCopied(ok);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(KEY).then(() => done(true), () => done(legacyCopy()));
+    } else {
+      done(legacyCopy());
+    }
+  });
+})();
+</script>
+</body>
+</html>

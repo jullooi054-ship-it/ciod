@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>心动脉冲 · Pulse Heart（原创变体）</title>
+<!--
+  原创变体：Pulse Heart（点赞胶囊）
+  仅参考公开演示的交互机制：整个胶囊按下 0.97；点击后心形 200ms 缩到 0.30，
+  约 210ms 翻色（描边↔实心），随后弹簧过冲到 1.07 并在 560ms 内停稳；
+  计数 350ms 竖向滚 20px；底色 200ms 过渡。
+  结构、配色、材质、代码均为从零原创，不包含参考站源码或素材。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    background:var(--host-bg,transparent);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg,transparent);
+  }
+  .pill{
+    position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    min-width:132px;height:64px;padding:0 19px;
+    border:0;border-radius:32px;background:#1a1319;color:#fff1e8;
+    font:inherit;font-weight:700;cursor:pointer;outline:none;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+    user-select:none;-webkit-user-select:none;
+    transform:scale(1);
+    transition:transform .16s cubic-bezier(.23,1,.32,1);
+    box-shadow:
+      0 16px 28px -16px rgba(32,17,23,.62),
+      0 5px 10px -6px rgba(32,17,23,.42),
+      0 0 0 1px rgba(255,210,198,.15),
+      inset 0 1px 0 rgba(255,255,255,.20);
+    will-change:transform;isolation:isolate;
+  }
+  .pill.pressing{transform:scale(.97);}
+  .pill:focus-visible{outline:2px solid rgba(255,128,149,.95);outline-offset:5px;}
+
+  .bg{position:absolute;inset:0;border-radius:inherit;pointer-events:none;overflow:hidden;}
+  .bg::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;
+    background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 42%,rgba(0,0,0,.20));
+  }
+  .bg-idle{
+    background:
+      radial-gradient(110% 130% at 24% 0%,rgba(255,163,171,.15),transparent 46%),
+      linear-gradient(180deg,#2b2028 0%,#1c141a 52%,#120d11 100%);
+  }
+  .bg-liked{
+    background:
+      radial-gradient(110% 130% at 24% 0%,rgba(255,158,162,.38),transparent 48%),
+      linear-gradient(180deg,#5a2a35 0%,#3b1d27 52%,#241219 100%);
+    opacity:0;transition:opacity .2s ease;
+  }
+  .pill.liked .bg-liked{opacity:1;}
+  .glow{
+    position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:-1;
+    background:radial-gradient(70% 120% at 50% 60%,rgba(255,107,126,.32),transparent 72%);
+    filter:blur(10px);opacity:.45;
+    animation:heartBreathe 4.8s ease-in-out infinite alternate;
+    transition:opacity .2s ease;
+  }
+  .pill.liked .glow{opacity:.85;}
+  @keyframes heartBreathe{from{opacity:.42}to{opacity:.64}}
+  .pill.liked .glow{animation-name:heartBreatheOn;}
+  @keyframes heartBreatheOn{from{opacity:.70}to{opacity:1}}
+
+  .heart{
+    position:relative;z-index:1;width:28px;height:28px;display:grid;place-items:center;
+    flex:0 0 auto;pointer-events:none;
+  }
+  .heart svg{width:28px;height:28px;display:block;overflow:visible;transform-origin:50% 52%;will-change:transform;}
+  .heart-outline{fill:none;stroke:#ff9caa;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;
+    transition:stroke .16s ease;}
+  .heart-fill{fill:url(#heartGrad);opacity:0;transition:opacity .16s ease;
+    filter:drop-shadow(0 3px 6px rgba(255,74,104,.38));}
+  .pill.liked .heart-outline{stroke:#ffbcc4;}
+  .pill.liked .heart-fill{opacity:1;}
+
+  .count{
+    position:relative;z-index:1;display:inline-block;height:24px;line-height:24px;overflow:hidden;
+    font-size:20px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+    color:#fff1e8;min-width:4.7ch;text-align:left;pointer-events:none;
+  }
+  .track{display:flex;flex-direction:column;will-change:transform;}
+  .track span{display:block;height:24px;line-height:24px;white-space:nowrap;}
+
+  @media (prefers-reduced-motion:reduce){
+    .glow{animation:none}
+    .pill{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <button type="button" class="pill" aria-pressed="false" aria-label="Like">
+    <span class="glow" aria-hidden="true"></span>
+    <span class="bg bg-idle" aria-hidden="true"></span>
+    <span class="bg bg-liked" aria-hidden="true"></span>
+    <span class="heart" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <defs>
+          <linearGradient id="heartGrad" x1="4" y1="2" x2="18" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#ff8a9a"/>
+            <stop offset=".55" stop-color="#ff556f"/>
+            <stop offset="1" stop-color="#f23858"/>
+          </linearGradient>
+        </defs>
+        <path class="heart-outline" d="M12 20.4c-.3 0-.6-.1-.8-.3C6 15.6 3 12.9 3 9.2 3 6.1 5.4 4 8.2 4c1.6 0 3 .8 3.8 2 .8-1.2 2.2-2 3.8-2C18.6 4 21 6.1 21 9.2c0 3.7-3 6.4-8.2 10.9-.2.2-.5.3-.8.3Z"/>
+        <path class="heart-fill" d="M12 20.4c-.3 0-.6-.1-.8-.3C6 15.6 3 12.9 3 9.2 3 6.1 5.4 4 8.2 4c1.6 0 3 .8 3.8 2 .8-1.2 2.2-2 3.8-2C18.6 4 21 6.1 21 9.2c0 3.7-3 6.4-8.2 10.9-.2.2-.5.3-.8.3Z"/>
+      </svg>
+    </span>
+    <span class="count" aria-live="polite" aria-atomic="true">
+      <span class="track"><span>1,204</span><span>1,204</span></span>
+    </span>
+  </button>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = document.querySelector('.pill');
+  const heartSvg = el.querySelector('.heart svg');
+  const track = el.querySelector('.track');
+  const countBox = el.querySelector('.count');
+  const LINE_H = 24, ROW_MS = 350;
+  const BASE = 1204;
+  let liked = false;
+  let pressed = false;
+  let heartAnim = null;
+  let rollAnim = null;
+
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const easeOutQuad = t => 1 - (1 - t) * (1 - t);
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+  const easeOutQuart = t => 1 - Math.pow(1 - t, 4);
+
+  // ---- count odometer ----
+  function setCountInstant(n) {
+    const txt = n.toLocaleString('en-US');
+    track.style.transform = 'translate3d(0,0,0)';
+    track.children[0].textContent = txt;
+    track.children[1].textContent = txt;
+  }
+  function rollCount(fromN, toN, dir) {
+    // dir: +1 roll up (new enters from bottom), -1 roll down (new enters from top)
+    if (rollAnim) { cancelAnimationFrame(rollAnim); rollAnim = null; }
+    const fromTxt = fromN.toLocaleString('en-US');
+    const toTxt = toN.toLocaleString('en-US');
+    const s0 = track.children[0], s1 = track.children[1];
+    if (REDUCED) { setCountInstant(toN); return; }
+    let startY;
+    if (dir >= 0) {
+      s0.textContent = fromTxt; s1.textContent = toTxt; startY = 0;
+    } else {
+      s0.textContent = toTxt; s1.textContent = fromTxt; startY = -LINE_H;
+    }
+    track.style.transform = `translate3d(0,${startY}px,0)`;
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = clamp((now - t0) / ROW_MS);
+      const e = easeOutQuart(t);
+      const targetY = dir >= 0 ? -LINE_H : 0;
+      const y = startY + (targetY - startY) * e;
+      track.style.transform = `translate3d(0,${y.toFixed(3)}px,0)`;
+      if (t < 1) rollAnim = requestAnimationFrame(step);
+      else { rollAnim = null; setCountInstant(toN); }
+    };
+    rollAnim = requestAnimationFrame(step);
+  }
+
+  // ---- heart animation ----
+  const WN = 19.46, ZETA = 0.58, KK = WN * WN, CC = 2 * ZETA * WN;
+  function startHeart() {
+    if (heartAnim) cancelAnimationFrame(heartAnim);
+    if (REDUCED) {
+      heartSvg.style.transform = 'scale(1)';
+      el.classList.toggle('liked', liked);
+      heartAnim = null;
+      return;
+    }
+    const t0 = performance.now();
+    let phase2 = false, sx = 0.3, sv = 0, last = t0;
+    const flipAt = 210;
+    const total = 560;
+    const step = (now) => {
+      const el_t = now - t0;
+      let s;
+      if (el_t < 200) {
+        s = 1 - 0.7 * easeOutQuad(el_t / 200);
+      } else {
+        const dt = Math.min(0.033, (now - last) / 1000);
+        if (!phase2) { phase2 = true; sx = 0.3; sv = 0; }
+        const sub = Math.max(1, Math.ceil(dt / 0.004));
+        const h = dt / sub;
+        for (let i = 0; i < sub; i++) {
+          const acc = KK * (1 - sx) - CC * sv;
+          sv += acc * h; sx += sv * h;
+        }
+        const t2 = (el_t - 200) / (total - 200);
+        const tail = easeOutCubic(clamp((t2 - 0.78) / 0.22));
+        s = sx + (1 - sx) * tail;
+      }
+      last = now;
+      heartSvg.style.transform = `scale(${s.toFixed(4)})`;
+      if (flipAt >= 0 && el_t >= flipAt && !step._flipped) {
+        step._flipped = true;
+        el.classList.toggle('liked', liked);
+      }
+      if (el_t < total) {
+        heartAnim = requestAnimationFrame(step);
+      } else {
+        heartSvg.style.transform = 'scale(1)';
+        el.classList.toggle('liked', liked);
+        heartAnim = null;
+      }
+    };
+    heartAnim = requestAnimationFrame(step);
+  }
+
+  function toggle() {
+    const prev = liked;
+    liked = !liked;
+    el.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    el.setAttribute('aria-label', liked ? 'Unlike' : 'Like');
+    startHeart();
+    rollCount(BASE + (prev ? 1 : 0), BASE + (liked ? 1 : 0), liked ? 1 : -1);
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pressed = true; el.classList.add('pressing');
+  });
+  const release = () => { if (pressed) { pressed = false; el.classList.remove('pressing'); } };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('pointerleave', release);
+  el.addEventListener('click', (e) => {
+    if (e.detail === 0) { /* keyboard activation */ }
+    toggle();
+  });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+
+  setCountInstant(BASE);
+})();
+</script>
+</body>
+</html>

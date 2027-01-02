@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>收件人托盘 · Mention Deck（原创结构变体）</title>
+<!--
+  原创变体：收件人托盘（Mention Deck）
+  只参考公开演示的交互机制：@ 选择器开合、键盘循环、高亮弹簧滑动、徽标共享变形、增删名签、上限 5 个。
+  结构改为双层托盘（抬头计数 + 名签区 + 固定输入行）；文案、图形、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:end center;padding:24px 24px 28px;background:var(--host-bg)}
+  .md{position:relative;width:min(304px,calc(100vw - 32px));font-size:13.5px;line-height:1.35;letter-spacing:-.01em;color:var(--ink)}
+
+  /* 托盘 */
+  .md__tray{
+    position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+    padding:9px 9px 8px;box-shadow:0 10px 24px -18px rgba(0,0,0,.7);
+    transition:border-color .18s ease,box-shadow .18s ease;
+  }
+  .md__tray.is-focus{border-color:rgba(192,139,85,.52);box-shadow:0 0 0 1px rgba(192,139,85,.16),0 10px 24px -18px rgba(0,0,0,.7)}
+  .md__cap{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 4px 7px}
+  .md__label{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--muted)}
+  .md__label svg{color:var(--copper)}
+  .md__count{font-size:11px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.02em;background:var(--inset);border:1px solid rgba(243,232,218,.08);border-radius:7px;padding:2px 7px}
+  .md__count.is-full{color:var(--copper);border-color:rgba(192,139,85,.4);background:rgba(192,139,85,.1)}
+
+  .md__chips{display:flex;flex-wrap:wrap;gap:6px;min-height:36px;padding:0 2px 7px;align-items:flex-start}
+  .md__chips:empty{display:none}
+  .md__chip{
+    position:relative;display:inline-flex;align-items:center;gap:6px;height:34px;max-width:100%;
+    padding:0 8px 0 6px;border-radius:9px;border:1px solid rgba(243,232,218,.12);
+    background:var(--surface-2);color:var(--ink);font:inherit;font-size:12px;font-weight:550;
+    cursor:pointer;overflow:hidden;letter-spacing:-.01em;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 2px rgba(0,0,0,.22);
+    transition:background .15s ease,transform .15s cubic-bezier(.2,1,.3,1),border-color .15s ease;
+  }
+  .md__chip::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:0 2px 2px 0;background:var(--tint,var(--copper));opacity:.85}
+  .md__chip:hover{background:#332922;border-color:rgba(243,232,218,.2)}
+  .md__chip:active{transform:scale(.96)}
+  .md__chip:focus-visible{outline:1.5px solid var(--copper);outline-offset:2px}
+  .md__chip .md__x{display:grid;place-items:center;width:13px;height:13px;color:var(--muted);flex:none}
+  .md__chip .md__name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
+
+  .md__badge{
+    display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:6px;
+    font-size:9.5px;font-weight:700;letter-spacing:-.02em;line-height:1;
+    color:var(--tint,var(--copper));background:rgba(243,232,218,.06);
+    border:1px solid rgba(243,232,218,.08);
+  }
+  .md__badge.is-person{border-radius:50%;background:color-mix(in srgb,var(--tint,var(--copper)) 22%,var(--surface-2));color:#f7eee1;border-color:transparent}
+  .md__badge.is-agent,.md__badge.is-doc{color:var(--tint,var(--copper))}
+
+  .md__inputrow{
+    display:flex;align-items:center;gap:5px;height:42px;padding:0 5px 0 10px;
+    border-radius:10px;background:var(--inset);border:1px solid rgba(243,232,218,.09);
+    transition:border-color .16s ease,background .16s ease;
+  }
+  .md__inputrow.is-focus{border-color:rgba(192,139,85,.45);background:#15100d}
+  .md__at{display:grid;place-items:center;width:17px;height:17px;color:var(--muted);flex:none}
+  .md__input{
+    flex:1;min-width:0;height:100%;border:0;outline:none;background:transparent;
+    color:var(--ink);font:inherit;font-size:13px;letter-spacing:inherit;padding:0;
+  }
+  .md__input::placeholder{color:rgba(243,232,218,.42)}
+  .md__toggle{
+    flex:none;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:9px;
+    background:transparent;color:var(--muted);cursor:pointer;padding:0;
+    transition:background .15s ease,color .15s ease,transform .14s ease;
+  }
+  .md__toggle:hover{background:rgba(243,232,218,.08);color:var(--ink)}
+  .md__toggle:active{transform:scale(.93)}
+  .md__toggle:focus-visible{outline:1.5px solid var(--copper);outline-offset:1px}
+  .md__toggle svg{transition:transform 210ms cubic-bezier(.22,1,.36,1)}
+  .md__toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+  .md__toggle[hidden]{display:none}
+
+  /* 弹出菜单 */
+  .md__menu{
+    position:absolute;left:0;width:100%;bottom:calc(100% + 7px);z-index:8;
+    max-height:232px;overflow-y:auto;overscroll-behavior:contain;
+    background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:6px;
+    box-shadow:0 16px 30px -12px rgba(0,0,0,.7),0 0 0 1px rgba(0,0,0,.2);
+    transform-origin:bottom center;
+  }
+  .md__menu[hidden]{display:block;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(6px) scale(.98)}
+  .md__hl{
+    position:absolute;left:6px;right:6px;height:44px;top:0;border-radius:9px;pointer-events:none;
+    background:rgba(192,139,85,.13);border-left:3px solid var(--copper);
+    will-change:transform;
+  }
+  .md__opt{
+    position:relative;z-index:1;display:flex;align-items:center;gap:9px;width:100%;height:44px;
+    padding:0 10px 0 8px;border:0;border-radius:9px;background:transparent;color:var(--ink);
+    font:inherit;font-size:13px;font-weight:550;text-align:left;cursor:pointer;letter-spacing:-.01em;
+  }
+  .md__opt .md__badge{width:30px;height:30px;font-size:10.5px}
+  .md__optname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .md__type{flex:none;font-size:10.5px;font-weight:500;color:var(--muted);background:rgba(243,232,218,.06);padding:2px 6px;border-radius:5px}
+  .md__ret{flex:none;display:grid;place-items:center;width:15px;height:15px;color:var(--copper);opacity:0;transition:opacity .12s ease}
+  .md__opt[aria-selected="true"] .md__ret{opacity:1}
+  .md__empty{padding:14px 12px;text-align:center;font-size:12px;color:var(--muted)}
+  .md__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .md-fly{
+    position:fixed;z-index:99;display:grid;place-items:center;pointer-events:none;
+    font-size:10px;font-weight:700;border-radius:7px;will-change:transform,opacity;
+  }
+  @media (max-width:360px){
+    .md{width:calc(100vw - 24px)}
+    .md__chip .md__name{max-width:104px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .md__toggle svg,.md__chip,.md__tray,.md__inputrow{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="md" id="md">
+    <div class="md__tray" id="mdTray">
+      <div class="md__cap">
+        <span class="md__label">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 4.6h11.6v7.2H2.2zM2.2 4.6l5.8 4.2 5.8-4.2"/></svg>
+          收件人
+        </span>
+        <span class="md__count" id="mdCount">0 / 5</span>
+      </div>
+      <div class="md__chips" id="mdChips" aria-label="已选收件人"></div>
+      <div class="md__inputrow" id="mdRow">
+        <span class="md__at" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"><circle cx="8" cy="8" r="2.8"/><path d="M10.8 8v1a2 2 0 0 0 4 0V8a6.8 6.8 0 1 0-2.7 5.4"/></svg>
+        </span>
+        <input class="md__input" id="mdInput" role="combobox" aria-label="添加收件人" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="输入姓名、代理或文档">
+        <button class="md__toggle" id="mdToggle" type="button" aria-label="展开候选名单" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="md__menu" id="mdMenu" role="listbox" aria-label="可选收件人" hidden>
+      <span class="md__hl" id="mdHl" aria-hidden="true"></span>
+      <div id="mdOpts"></div>
+    </div>
+    <span class="md__sr" id="mdSr" role="status" aria-live="polite"></span>
+  </div>
+</div>
+<script>
+(() => {
+  const ITEMS = [
+    { id:'lin', name:'林知夏', type:'person', typeLabel:'成员', color:'#d9a06a' },
+    { id:'agent', name:'研究助手', type:'agent', typeLabel:'代理', color:'#b7a6d6' },
+    { id:'brief', name:'设计简报', type:'document', typeLabel:'文档', color:'#8fb8ad' },
+    { id:'zhou', name:'周予安', type:'person', typeLabel:'成员', color:'#cfa07f' },
+    { id:'release', name:'发布清单', type:'document', typeLabel:'文档', color:'#9eb7c9' }
+  ];
+  const MAX = 5;
+  const root = document.getElementById('md');
+  const tray = document.getElementById('mdTray');
+  const chipsEl = document.getElementById('mdChips');
+  const row = document.getElementById('mdRow');
+  const input = document.getElementById('mdInput');
+  const toggle = document.getElementById('mdToggle');
+  const menu = document.getElementById('mdMenu');
+  const optsEl = document.getElementById('mdOpts');
+  const hl = document.getElementById('mdHl');
+  const countEl = document.getElementById('mdCount');
+  const sr = document.getElementById('mdSr');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  let selected = ['lin'];
+  let query = '';
+  let expanded = false;
+  let active = 0;
+  let menuVisible = false;
+  let menuAnim = null;
+  let hlAnim = null;
+  let hlPos = 0, hlVel = 0;
+  let hlRaf = 0;
+
+  const ICONS = {
+    agent: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.2" width="10" height="8.4" rx="2.4"/><path d="M8 1.8v2.4M6.1 8h.01M9.9 8h.01"/></svg>',
+    document: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2h5.2L12 5v8.8H4z"/><path d="M9 2.4V5h3M6 8h4M6 10.6h4"/></svg>'
+  };
+  const X_ICON = '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l6 6M9 3 3 9"/></svg>';
+  const RET_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v4.5a2 2 0 0 1-2 2H4"/><path d="M6.5 8 4 10.5 6.5 13"/></svg>';
+
+  const matches = () => {
+    const term = query.trim().replace(/^@/,'').toLowerCase();
+    return ITEMS.filter(it => !selected.includes(it.id) && (it.name + ' ' + it.typeLabel).toLowerCase().includes(term));
+  };
+  const isFull = () => selected.length >= MAX;
+  const badgeHTML = (it, compact) => {
+    const cls = it.type === 'person' ? 'is-person' : it.type === 'agent' ? 'is-agent' : 'is-doc';
+    const inner = it.type === 'person' ? it.name.slice(0,2) : ICONS[it.type];
+    if (compact) return `<span class="md__badge ${cls}" style="--tint:${it.color}">${inner}</span>`;
+    return `<span class="md__badge ${cls}" style="--tint:${it.color}">${inner}</span>`;
+  };
+  const badgeInner = it => it.type === 'person' ? it.name.slice(0,2) : ICONS[it.type];
+
+  function renderChips() {
+    chipsEl.innerHTML = '';
+    selected.forEach(id => {
+      const it = ITEMS.find(x => x.id === id); if (!it) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'md__chip'; b.style.setProperty('--tint', it.color);
+      b.setAttribute('aria-label', `移除 ${it.name}`);
+      b.innerHTML = `${badgeHTML(it,true)}<span class="md__name">${it.name}</span><span class="md__x">${X_ICON}</span>`;
+      b.addEventListener('click', e => { e.stopPropagation(); removeItem(it); });
+      chipsEl.appendChild(b);
+    });
+    countEl.textContent = `${selected.length} / ${MAX}`;
+    countEl.classList.toggle('is-full', isFull());
+  }
+
+  function renderOpts() {
+    const list = matches();
+    active = Math.min(active, Math.max(0, list.length - 1));
+    optsEl.innerHTML = '';
+    if (!list.length) {
+      const e = document.createElement('div'); e.className = 'md__empty'; e.textContent = '没有匹配的收件人'; optsEl.appendChild(e);
+      hl.style.opacity = '0';
+      return;
+    }
+    hl.style.opacity = '1';
+    list.forEach((it, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'md__opt'; b.setAttribute('role','option');
+      b.setAttribute('aria-selected', String(i === active)); b.id = 'md-opt-' + it.id;
+      b.innerHTML = `${badgeHTML(it,false)}<span class="md__optname">${it.name}</span><span class="md__type">${it.typeLabel}</span><span class="md__ret">${RET_ICON}</span>`;
+      b.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && active !== i) setActive(i, true); });
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => addItem(it));
+      optsEl.appendChild(b);
+    });
+    input.setAttribute('aria-activedescendant', 'md-opt-' + list[active].id);
+    positionHighlight(false);
+  }
+
+  function positionHighlight(animate) {
+    const list = matches();
+    if (!list.length) return;
+    const opt = optsEl.children[active];
+    if (!opt) return;
+    const target = opt.offsetTop;
+    if (!animate || reduce.matches) {
+      hlPos = target; hlVel = 0; hl.style.transform = `translateY(${target}px)`;
+      hl.style.height = opt.offsetHeight + 'px';
+      return;
+    }
+    cancelAnimationFrame(hlRaf);
+    let last = performance.now();
+    const k = 630, c = 55;
+    const tick = now => {
+      let dt = Math.min((now - last) / 1000, 1/60); last = now;
+      let steps = Math.max(1, Math.ceil(dt / (1/120))); const h = dt / steps;
+      for (let s = 0; s < steps; s++) {
+        const a = -k * (hlPos - target) - c * hlVel;
+        hlVel += a * h; hlPos += hlVel * h;
+      }
+      const rowTop = optsEl.children[active]?.offsetTop ?? target;
+      hl.style.transform = `translateY(${hlPos}px)`;
+      hl.style.height = (optsEl.children[active]?.offsetHeight || 44) + 'px';
+      if (Math.abs(hlPos - rowTop) > .15 || Math.abs(hlVel) > 1.2) hlRaf = requestAnimationFrame(tick);
+      else { hlPos = rowTop; hl.style.transform = `translateY(${rowTop}px)`; }
+    };
+    hlRaf = requestAnimationFrame(tick);
+  }
+
+  function setActive(i, animate) {
+    const list = matches(); if (!list.length) return;
+    active = (i + list.length) % list.length;
+    [...optsEl.children].forEach((el, idx) => {
+      if (el.classList.contains('md__opt')) {
+        const on = idx === active;
+        el.setAttribute('aria-selected', String(on));
+        if (on) input.setAttribute('aria-activedescendant', el.id);
+      }
+    });
+    // children include only option buttons here
+    [...optsEl.children].forEach((el, idx) => {
+      if (el.classList.contains('md__opt')) el.setAttribute('aria-selected', String(idx === active));
+    });
+    input.setAttribute('aria-activedescendant', 'md-opt-' + list[active].id);
+    positionHighlight(animate);
+    const row = optsEl.children[active];
+    if (row) {
+      if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
+      else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight)
+        menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
+    }
+  }
+
+  function openMenu() {
+    if (expanded && menuVisible) return;
+    if (isFull()) return;
+    expanded = true;
+    toggle.setAttribute('aria-expanded','true');
+    input.setAttribute('aria-expanded','true');
+    renderOpts();
+    menu.hidden = false; menuVisible = true;
+    if (menuAnim) menuAnim.cancel();
+    if (reduce.matches) { menu.style.cssText += ';opacity:1;transform:none'; }
+    else {
+      menuAnim = menu.animate([
+        { opacity:0, transform:'translateY(6px) scale(.98)' },
+        { opacity:1, transform:'translateY(0) scale(1)' }
+      ], { duration: 157.5, easing:'cubic-bezier(.22,1,.36,1)' });
+    }
+  }
+  function closeMenu() {
+    if (!menuVisible) { expanded = false; return; }
+    expanded = false;
+    toggle.setAttribute('aria-expanded','false');
+    input.setAttribute('aria-expanded','false');
+    input.removeAttribute('aria-activedescendant');
+    if (menuAnim) menuAnim.cancel();
+    if (reduce.matches) { menu.hidden = true; menuVisible = false; return; }
+    menuAnim = menu.animate([
+      { opacity:1, transform:'translateY(0) scale(1)' },
+      { opacity:0, transform:'translateY(3px) scale(.99)' }
+    ], { duration: 157.5, easing:'cubic-bezier(.22,1,.36,1)' });
+    menuAnim.onfinish = () => { if (!expanded) { menu.hidden = true; menuVisible = false; } };
+  }
+
+  function focusInput() { input.focus({ preventScroll: true }); }
+
+  function addItem(it) {
+    if (isFull() || selected.includes(it.id)) return;
+    const oldBadge = [...optsEl.querySelectorAll('.md__opt')].find(o => o.id === 'md-opt-' + it.id)?.querySelector('.md__badge');
+    const from = oldBadge ? oldBadge.getBoundingClientRect() : null;
+    selected = [...selected, it.id];
+    query = ''; input.value = '';
+    active = 0;
+    renderChips();
+    const newChip = [...chipsEl.querySelectorAll('.md__chip')].find(c => c.getAttribute('aria-label') === `移除 ${it.name}`);
+    const toBadge = newChip ? newChip.querySelector('.md__badge') : null;
+    if (from && toBadge && !reduce.matches) flyBadge(it, from, toBadge.getBoundingClientRect());
+    closeMenu();
+    sr.textContent = `已添加 ${it.name}`;
+    if (isFull()) { input.readOnly = true; input.placeholder = '已达上限，点名签可移除'; toggle.hidden = true; }
+    focusInput();
+  }
+
+  function flyBadge(it, from, to) {
+    const el = document.createElement('span');
+    el.className = 'md-fly md__badge ' + (it.type === 'person' ? 'is-person' : it.type === 'agent' ? 'is-agent' : 'is-doc');
+    el.style.setProperty('--tint', it.color);
+    el.style.cssText += `left:0;top:0;width:30px;height:30px;background:${it.type === 'person' ? '#4b3b2e' : '#2a221d'};border:1px solid rgba(243,232,218,.14);`;
+    el.innerHTML = badgeInner(it);
+    document.body.appendChild(el);
+    const dx = to.left - from.left, dy = to.top - from.top, sx = to.width / 30, sy = to.height / 30;
+    const a = el.animate([
+      { transform: `translate(${from.left}px, ${from.top}px) scale(1)`, opacity: 1 },
+      { transform: `translate(${to.left}px, ${to.top}px) scale(${sx},${sy})`, opacity: 1 }
+    ], { duration: 210, easing:'cubic-bezier(.22,1,.36,1)' });
+    a.onfinish = () => el.remove();
+  }
+
+  function removeItem(it) {
+    selected = selected.filter(id => id !== it.id);
+    if (isFull() && input.readOnly) {
+      input.readOnly = false; input.placeholder = '输入姓名、代理或文档'; toggle.hidden = false;
+    }
+    renderChips(); sr.textContent = `已移除 ${it.name}`;
+    if (expanded) { renderOpts(); }
+    focusInput();
+  }
+
+  function editQuery(val) {
+    query = val; input.value = val; active = 0;
+    if (!expanded && !isFull()) openMenu(); else if (menuVisible) renderOpts();
+  }
+
+  tray.addEventListener('click', e => {
+    if (e.target.closest('button')) return;
+    if (isFull()) { focusInput(); return; }
+    focusInput();
+    if (!expanded) openMenu();
+  });
+  input.addEventListener('focus', () => { tray.classList.add('is-focus'); row.classList.add('is-focus'); });
+  input.addEventListener('blur', () => { tray.classList.remove('is-focus'); row.classList.remove('is-focus'); });
+  input.addEventListener('input', e => editQuery(e.target.value));
+  input.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape' && expanded) { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+    if (e.key === 'Backspace' && !input.value && selected.length) {
+      const last = ITEMS.find(x => x.id === selected[selected.length - 1]);
+      if (last) { e.preventDefault(); removeItem(last); }
+      return;
+    }
+    if (isFull()) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!expanded) { openMenu(); return; }
+      const list = matches(); if (!list.length) return;
+      setActive(active + (e.key === 'ArrowDown' ? 1 : -1), true);
+    }
+    if (e.key === 'Enter' && expanded) {
+      e.preventDefault();
+      const list = matches();
+      if (list[active]) addItem(list[active]);
+    }
+  });
+  toggle.addEventListener('click', e => {
+    e.stopPropagation();
+    focusInput();
+    if (expanded) closeMenu(); else openMenu();
+  });
+  root.addEventListener('focusout', e => {
+    if (!root.contains(e.relatedTarget)) { closeMenu(); }
+  });
+  root.addEventListener('pointerdown', e => {
+    // 点选项以外的地方时，防止菜单因 pointerdown 失焦
+  });
+  document.addEventListener('pointerdown', e => { if (!root.contains(e.target)) closeMenu(); });
+
+  renderChips();
+})();
+</script>
+</body>
+</html>

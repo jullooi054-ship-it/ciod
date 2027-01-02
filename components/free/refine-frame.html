@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>显影画匣 · Refine Frame（原创结构变体）</title>
+<!--
+  原创结构变体：显影画匣（Refine Frame）
+  只参考公开演示的交互机制：阶段目标 0/.47/.75/1、queued→generating→refining→complete 时间线、dt/(400*9) 显影速度、
+  域扭曲液态流场 + 对角显影波前 + 密星尘的动态骨架、完成后撤掉画布、Ready 后 1200ms 淡出、错误重试、prefers-reduced-motion 直接清晰图。
+  结构改为独立底栏（4 枚阶段铜点 + 图标状态字 + 36px 高「重新显影」触感键）；画面为原创 Canvas 2D“暖暮山湖”。
+  v2 重做显影渲染层：WebGL2 原创液态显影着色器（域扭曲流场 + 旋涡丝光 + 对角液态波前/折射亮边）+ GPU 多点粒子（三层视差悬浮微粒 + 上浮显影颗粒），
+  无 WebGL2 时退回 Canvas 2D 液态波+粒子兜底；阶段时间线/状态栏/API/错误态/降动效/透明底全部沿用。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.13);
+    --copper:#c08b55;
+    --copper-hi:#e6c39a;
+    --green:#86b892;
+    --red:#d47a6b;
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .rf{
+    width:min(416px,100%);padding-bottom:6px;border-radius:20px;color:var(--ink);background:var(--surface);
+    border:1px solid var(--line);overflow:hidden;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 16px 34px -20px rgba(0,0,0,.7);
+    user-select:none;-webkit-user-select:none;font-variant-numeric:tabular-nums;
+  }
+  .rf__media{
+    position:relative;margin:4px 4px 0;padding:8px;border-radius:16px;
+    background:linear-gradient(180deg,#31271f,#29211b);
+    border:1px solid rgba(243,232,218,.1);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .rf__screen{
+    position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#14110f;
+    box-shadow:inset 0 0 0 1px rgba(243,232,218,.13),0 2px 10px -4px rgba(0,0,0,.5);
+  }
+  .rf__screen canvas{display:block;width:100%;height:100%}
+  .rf.is-error .rf__screen canvas{filter:blur(2px) saturate(.5);opacity:.28}
+  .rf__bar{
+    height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:0 10px 0 14px;
+  }
+  .rf__left{display:flex;align-items:center;gap:10px;min-width:0}
+  .rf__dots{display:flex;align-items:center;gap:5px;flex:none}
+  .rf__dot{
+    width:5px;height:5px;border-radius:50%;background:rgba(243,232,218,.17);flex:none;
+    transition:background .2s ease,box-shadow .2s ease;
+  }
+  .rf__dot.is-done{background:var(--copper)}
+  .rf__dot.is-active{background:var(--copper-hi);box-shadow:0 0 0 2.5px rgba(230,195,154,.17)}
+  .rf__status{
+    display:flex;align-items:center;gap:6px;min-width:0;
+    transition:opacity 260ms ease,transform 260ms ease;
+  }
+  .rf__status.is-faded{opacity:0;transform:translateY(2px);pointer-events:none}
+  .rf__icon{flex:none;width:15px;height:15px;display:grid;place-items:center;color:var(--copper-hi)}
+  .rf__icon svg{display:block;width:15px;height:15px}
+  .rf__icon .rf__spin{animation:rf-spin 1.1s linear infinite}
+  @keyframes rf-spin{to{transform:rotate(360deg)}}
+  .rf.is-complete .rf__icon{color:var(--green)}
+  .rf.is-error .rf__icon{color:var(--red)}
+  .rf__state{
+    font-size:12px;font-weight:620;letter-spacing:.02em;line-height:1;color:rgba(243,232,218,.86);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .rf.is-complete .rf__state{color:var(--green)}
+  .rf.is-error .rf__state{color:#f0b2a7}
+  .rf__btn{
+    flex:none;height:36px;margin:0;padding:0 12px 0 11px;border-radius:11px;cursor:pointer;outline:none;
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;
+    border:1px solid rgba(243,232,218,.17);color:var(--ink);
+    background:linear-gradient(180deg,rgba(243,232,218,.13),rgba(243,232,218,.055));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(0,0,0,.25),0 3px 8px -4px rgba(0,0,0,.55);
+    font-family:inherit;font-size:12px;font-weight:640;letter-spacing:.02em;line-height:1;white-space:nowrap;
+    transition:transform 170ms cubic-bezier(.34,1.45,.64,1),background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .rf__btn svg{display:block;width:14px;height:14px;color:var(--copper-hi);transition:color .16s ease}
+  .rf__btn:hover{background:linear-gradient(180deg,rgba(243,232,218,.19),rgba(243,232,218,.085));border-color:rgba(243,232,218,.27)}
+  .rf__btn:active{transform:scale(.96)}
+  .rf__btn:focus-visible{outline:2px solid var(--copper-hi);outline-offset:2px}
+  .rf__btn.is-error{
+    border-color:rgba(212,122,107,.52);color:#f4c0b6;
+    background:linear-gradient(180deg,rgba(212,122,107,.24),rgba(212,122,107,.12));
+  }
+  .rf__btn.is-error svg{color:#f0b2a7}
+  .rf__btn.is-error:hover{background:linear-gradient(180deg,rgba(212,122,107,.32),rgba(212,122,107,.17));border-color:rgba(212,122,107,.68)}
+  @media (max-width:420px){
+    .stage{padding:18px 16px}
+    .rf{border-radius:19px}
+    .rf__media{margin:3px 3px 0;padding:7px;border-radius:14px}
+    .rf__bar{padding:0 8px 0 11px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .rf__icon .rf__spin{animation:none}
+    .rf__status,.rf__btn,.rf__dot{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="rf" id="rf" role="group" aria-label="显影画匣" aria-busy="true">
+    <div class="rf__media">
+      <div class="rf__screen" id="rfScreen"><canvas id="rfCanvas" aria-label="暖暮山湖，显影画面"></canvas></div>
+    </div>
+    <div class="rf__bar">
+      <div class="rf__left">
+        <div class="rf__dots" id="rfDots" aria-hidden="true"><i class="rf__dot"></i><i class="rf__dot"></i><i class="rf__dot"></i><i class="rf__dot"></i></div>
+        <div class="rf__status" id="rfStatus" role="status" aria-live="polite">
+          <span class="rf__icon" id="rfIcon" aria-hidden="true"></span>
+          <span class="rf__state" id="rfState">排队中</span>
+        </div>
+      </div>
+      <button class="rf__btn" id="rfBtn" type="button">
+        <span id="rfBtnIcon" aria-hidden="true"></span>
+        <span id="rfBtnTxt">重新显影</span>
+      </button>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('rf');
+  const screen = document.getElementById('rfScreen');
+  let canvas = document.getElementById('rfCanvas');
+  const statusWrap = document.getElementById('rfStatus');
+  const iconEl = document.getElementById('rfIcon');
+  const stateEl = document.getElementById('rfState');
+  const dots = [...document.querySelectorAll('.rf__dot')];
+  const btn = document.getElementById('rfBtn');
+  const btnIcon = document.getElementById('rfBtnIcon');
+  const btnTxt = document.getElementById('rfBtnTxt');
+  const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = reduceMQ.matches;
+
+  const STAGE_DURATION = 400;
+  const TARGET = { queued:0, generating:0.47, refining:0.75, complete:1, error:0 };
+  const LABELS = { queued:'排队中', generating:'显影中', refining:'精修中', complete:'已完成', error:'显影失败' };
+  const ORDER = ['queued','generating','refining','complete'];
+  // 与参考实测一致的状态时间线（毫秒）：queued 0–700 / generating 700–2366 / refining 2366–3538 / complete 3538–显影结束
+  const T_GEN = 700, T_REF = 2366, T_DONE = 3538;
+
+  const ICON = {
+    spinner: `<svg class="rf__spin" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 2.6a7.4 7.4 0 1 1-7 4.9"/></svg>`,
+    check: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M6.6 10.2l2.3 2.3 4.6-4.9"/></svg>`,
+    alert: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.2l7 12.1H3l7-12.1z"/><path d="M10 7.9v3.4"/><circle cx="10" cy="13.5" r=".9" fill="currentColor" stroke="none"/></svg>`,
+    refresh: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.9 8.2A6.3 6.3 0 1 0 16 12"/><path d="M16.2 4.6v3.8h-3.8"/></svg>`
+  };
+
+  // 状态
+  let phase = 'queued';
+  let developing = true;
+  let amount = 0;
+  let elapsed = 0;
+  let statusFaded = false;
+  let raf = 0, last = -1;
+  let fadeTimer = 0, statusKey = '';
+  let W = 1, H = 1, dpr = 1;
+  let scene = null;
+  let renderer = null, renderKind = '';
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(v, lo));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+  // ============ 原创场景：暖暮山湖 ============
+  function softEllipse(g, x, y, rx, ry, color, alpha, rot = 0){
+    g.save();
+    g.translate(x, y); g.rotate(rot); g.scale(1, ry / rx);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+    gr.addColorStop(0, `rgba(${color},${alpha})`);
+    gr.addColorStop(0.55, `rgba(${color},${alpha * 0.55})`);
+    gr.addColorStop(1, `rgba(${color},0)`);
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  function drawPine(g, x, baseY, h, col){
+    g.save();
+    g.fillStyle = col;
+    const w = h * 0.46;
+    // 树干
+    g.fillRect(x - h * 0.028, baseY - h * 0.6, h * 0.056, h * 0.62);
+    // 三层树冠
+    for (let k = 0; k < 4; k++) {
+      const t = k / 3;
+      const top = baseY - h * (1 - t * 0.42);
+      const b = baseY - h * (0.38 - t * 0.12) + h * 0.14;
+      const half = w * (0.45 + t * 0.55);
+      g.beginPath();
+      g.moveTo(x, top);
+      g.quadraticCurveTo(x + half * 0.25, top + (b - top) * 0.55, x + half, b);
+      g.quadraticCurveTo(x + half * 0.15, b - h * 0.035, x, b - h * 0.015);
+      g.quadraticCurveTo(x - half * 0.15, b - h * 0.035, x - half, b);
+      g.quadraticCurveTo(x - half * 0.25, top + (b - top) * 0.55, x, top);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  function renderScene(g, w, h){
+    const horizon = h * 0.605;
+    const sunX = w * 0.635, sunY = h * 0.455, sunR = Math.min(w, h) * 0.078;
+
+    // 天空
+    let sky = g.createLinearGradient(0, 0, 0, horizon + h * 0.04);
+    sky.addColorStop(0, '#211f37');
+    sky.addColorStop(0.28, '#3b304d');
+    sky.addColorStop(0.54, '#8a5663');
+    sky.addColorStop(0.74, '#d0856f');
+    sky.addColorStop(0.9, '#f0b082');
+    sky.addColorStop(1, '#f8c99c');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, horizon + 2);
+
+    // 落日光晕与日轮
+    softEllipse(g, sunX, sunY, w * 0.52, h * 0.42, '255,214,164', 0.48);
+    softEllipse(g, sunX, sunY, sunR * 2.9, sunR * 2.9, '255,226,183', 0.55);
+    g.fillStyle = '#ffe6c2';
+    g.beginPath(); g.arc(sunX, sunY, sunR, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,244,224,.55)';
+    g.beginPath(); g.arc(sunX - sunR * 0.15, sunY - sunR * 0.15, sunR * 0.56, 0, Math.PI * 2); g.fill();
+
+    // 高云（暖紫/绯橙）
+    softEllipse(g, w * 0.2, h * 0.18, w * 0.32, h * 0.045, '148,118,152', 0.4, -0.05);
+    softEllipse(g, w * 0.72, h * 0.25, w * 0.36, h * 0.05, '214,142,132', 0.38, -0.06);
+    softEllipse(g, w * 0.42, h * 0.36, w * 0.42, h * 0.045, '248,184,148', 0.34, -0.03);
+    softEllipse(g, w * 0.86, h * 0.12, w * 0.26, h * 0.055, '110,92,132', 0.34, 0.04);
+    softEllipse(g, w * 0.1, h * 0.4, w * 0.28, h * 0.04, '240,170,142', 0.24, -0.04);
+
+    // 远山（灰紫，带暖色山脊光）
+    g.beginPath();
+    g.moveTo(0, h * 0.585);
+    g.quadraticCurveTo(w * 0.07, h * 0.52, w * 0.15, h * 0.555);
+    g.quadraticCurveTo(w * 0.24, h * 0.465, w * 0.33, h * 0.535);
+    g.quadraticCurveTo(w * 0.43, h * 0.49, w * 0.52, h * 0.55);
+    g.quadraticCurveTo(w * 0.63, h * 0.575, w * 0.72, h * 0.535);
+    g.quadraticCurveTo(w * 0.83, h * 0.475, w * 0.92, h * 0.54);
+    g.quadraticCurveTo(w * 0.97, h * 0.52, w, h * 0.545);
+    g.lineTo(w, horizon + h * 0.05); g.lineTo(0, horizon + h * 0.05); g.closePath();
+    let far = g.createLinearGradient(0, h * 0.46, 0, h * 0.63);
+    far.addColorStop(0, '#73617f');
+    far.addColorStop(0.62, '#5e5374');
+    far.addColorStop(1, '#6f5c74');
+    g.fillStyle = far; g.fill();
+    g.strokeStyle = 'rgba(255,203,155,.34)'; g.lineWidth = 1.1; g.stroke();
+
+    // 远山雾气
+    softEllipse(g, w * 0.46, h * 0.6, w * 0.55, h * 0.035, '242,190,164', 0.26);
+
+    // 中山（深紫蓝）
+    g.beginPath();
+    g.moveTo(0, h * 0.62);
+    g.quadraticCurveTo(w * 0.08, h * 0.58, w * 0.17, h * 0.6);
+    g.quadraticCurveTo(w * 0.27, h * 0.545, w * 0.37, h * 0.61);
+    g.quadraticCurveTo(w * 0.47, h * 0.645, w * 0.57, h * 0.615);
+    g.quadraticCurveTo(w * 0.66, h * 0.64, w * 0.77, h * 0.59);
+    g.quadraticCurveTo(w * 0.88, h * 0.56, w, h * 0.615);
+    g.lineTo(w, horizon + h * 0.07); g.lineTo(0, horizon + h * 0.07); g.closePath();
+    let mid = g.createLinearGradient(0, h * 0.54, 0, h * 0.68);
+    mid.addColorStop(0, '#453f5f');
+    mid.addColorStop(1, '#2f314c');
+    g.fillStyle = mid; g.fill();
+    g.strokeStyle = 'rgba(250,188,146,.28)'; g.lineWidth = 1; g.stroke();
+
+    // 湖面
+    let lake = g.createLinearGradient(0, horizon, 0, h);
+    lake.addColorStop(0, '#c2867a');
+    lake.addColorStop(0.2, '#8a6d82');
+    lake.addColorStop(0.5, '#4c4c6d');
+    lake.addColorStop(0.8, '#283149');
+    lake.addColorStop(1, '#1a2235');
+    g.fillStyle = lake;
+    g.fillRect(0, horizon, w, h - horizon);
+
+    // 湖面倒映山影（简化的暗色横带）
+    g.save();
+    g.globalAlpha = 0.32;
+    g.fillStyle = '#2e2c46';
+    g.beginPath();
+    g.moveTo(0, horizon + 2);
+    g.quadraticCurveTo(w * 0.16, horizon + h * 0.07, w * 0.32, horizon + h * 0.025);
+    g.quadraticCurveTo(w * 0.44, horizon + h * 0.06, w * 0.55, horizon + h * 0.03);
+    g.lineTo(w * 0.55, horizon + h * 0.11);
+    g.quadraticCurveTo(w * 0.36, horizon + h * 0.095, w * 0.2, horizon + h * 0.14);
+    g.lineTo(0, horizon + h * 0.11); g.closePath(); g.fill();
+    g.restore();
+
+    // 日光水面倒影柱（底层柔光 + 波光条）
+    softEllipse(g, sunX, horizon + (h - horizon) * 0.3, w * 0.15, (h - horizon) * 0.44, '250,196,150', 0.3);
+    const seed = (() => { let s = 4242; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
+    for (let k = 0; k < 34; k++) {
+      const t = k / 33;
+      const y = horizon + 3 + t * (h - horizon) * 0.72;
+      const ww = w * (0.035 + t * 0.125 + (seed() - 0.5) * 0.045);
+      const x = sunX + (seed() - 0.5) * w * (0.045 + t * 0.11) + Math.sin(k * 1.9) * w * 0.01;
+      const alpha = (0.42 - t * 0.32) * (0.6 + seed() * 0.4);
+      g.fillStyle = `rgba(255,${214 - Math.round(t * 30)},${172 - Math.round(t * 24)},${alpha.toFixed(3)})`;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x - ww / 2, y, ww, 1.6 + t * 1.1, 3);
+      else g.rect(x - ww / 2, y, ww, 1.6 + t * 1.1);
+      g.fill();
+    }
+
+    // 湖面细波光（暖/冷）
+    const s2 = (() => { let s = 7331; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
+    for (let i = 0; i < 44; i++) {
+      const t = s2();
+      const y = horizon + 8 + t * (h - horizon) * 0.9;
+      const ww = 10 + s2() * (w * 0.16) * (0.5 + t * 0.7);
+      const x = s2() * w;
+      const warm = i % 3 !== 0;
+      g.fillStyle = warm ? `rgba(247,210,175,${(0.08 + s2() * 0.12) * (1 - t * 0.35)})` : `rgba(176,198,222,${0.05 + s2() * 0.08})`;
+      g.fillRect(x - ww / 2, y, ww, 1.1);
+    }
+
+    // 近岸前景（左侧山岸 + 松树）
+    g.beginPath();
+    g.moveTo(0, h * 0.755);
+    g.quadraticCurveTo(w * 0.12, h * 0.77, w * 0.22, h * 0.84);
+    g.quadraticCurveTo(w * 0.3, h * 0.9, w * 0.36, h);
+    g.lineTo(0, h); g.closePath();
+    let bank = g.createLinearGradient(0, h * 0.74, 0, h);
+    bank.addColorStop(0, '#232135');
+    bank.addColorStop(1, '#12111d');
+    g.fillStyle = bank; g.fill();
+
+    // 前景松树
+    const treeCol = '#12121e';
+    drawPine(g, w * 0.075, h * 0.9, h * 0.36, treeCol);
+    drawPine(g, w * 0.155, h * 0.87, h * 0.3, '#171625');
+    drawPine(g, w * 0.235, h * 0.95, h * 0.24, treeCol);
+    drawPine(g, w * 0.03, h * 1.0, h * 0.28, '#0e0e19');
+
+    // 右下小岸与松树
+    g.beginPath();
+    g.moveTo(w, h * 0.83);
+    g.quadraticCurveTo(w * 0.9, h * 0.85, w * 0.83, h * 0.92);
+    g.quadraticCurveTo(w * 0.78, h * 0.96, w * 0.76, h);
+    g.lineTo(w, h); g.closePath();
+    g.fillStyle = '#13121f'; g.fill();
+    drawPine(g, w * 0.925, h * 0.95, h * 0.22, '#10101c');
+    drawPine(g, w * 0.975, h * 1.0, h * 0.3, '#0c0c17');
+
+    // 飞鸟
+    g.strokeStyle = 'rgba(52,40,58,.62)'; g.lineWidth = 1.3; g.lineCap = 'round';
+    const birds = [[0.36, 0.19, 1], [0.4, 0.165, .8], [0.445, 0.185, .65]];
+    birds.forEach(([bx, by, s]) => {
+      g.beginPath();
+      g.moveTo(w * bx - 6 * s, h * by + 2 * s);
+      g.quadraticCurveTo(w * bx - 2.5 * s, h * by - 3 * s, w * bx, h * by);
+      g.quadraticCurveTo(w * bx + 2.5 * s, h * by - 3 * s, w * bx + 6 * s, h * by + 2 * s);
+      g.stroke();
+    });
+
+    // 暗角
+    const vg = g.createRadialGradient(w * 0.5, h * 0.46, Math.min(w, h) * 0.3, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    vg.addColorStop(0, 'rgba(10,8,15,0)');
+    vg.addColorStop(1, 'rgba(10,8,15,.38)');
+    g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  }
+
+  // ============ WebGL2 原创液态显影 + GPU 粒子渲染器 ============
+  const VERT = `#version 300 es
+precision highp float;
+void main(){
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  const FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uProgress;
+uniform float uDensity;
+out vec4 outColor;
+
+const mat2 ROT = mat2(1.57, 1.12, -1.12, 1.57);
+
+float hash12(vec2 p){
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+vec2 hash22(vec2 p){
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i), b = hash12(i + vec2(1.0, 0.0));
+  float c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm2(vec2 p){
+  float n = 0.64 * vnoise(p);
+  p = ROT * p * 2.03 + vec2(9.2, 4.6);
+  n += 0.36 * vnoise(p);
+  return n;
+}
+float fbm3(vec2 p){
+  float n = 0.58 * vnoise(p);
+  p = ROT * p * 2.02 + vec2(13.7, 7.1);
+  n += 0.29 * vnoise(p);
+  p = ROT * p * 2.01 + vec2(5.3, 19.4);
+  n += 0.13 * vnoise(p);
+  return n;
+}
+
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  uv.y = 1.0 - uv.y;
+  float minPx = min(uRes.x, uRes.y);
+  vec2 p = (uv - 0.5) * uRes / minPx;
+  float t = uTime * 0.30;
+  float progress = clamp(uProgress, 0.0, 1.0);
+  float unresolved = 1.0 - smoothstep(0.75, 1.0, progress);
+
+  // ---- 液态流场：两段域扭曲 + mist / silk 两层细节 ----
+  vec2 q = p * vec2(0.94, 1.04);
+  float fA = fbm2(q * 2.15 + vec2(t * 0.92, -0.52 * t));
+  float fB = fbm2(q * 1.95 + vec2(5.2 - t * 0.74, 1.4 + t * 0.30));
+  vec2 bend = vec2(fA, fB) - 0.5;
+  vec2 flow = q + bend * 0.34;
+  float mist = (fbm3(flow * 3.08 + vec2(0.28 * t, 0.95 * t)) - 0.5) * 1.80;
+  float silk = (fbm3(flow * 5.45 + mist * 0.12 - vec2(t * 0.86, 0.10 * t)) - 0.5) * 1.80;
+
+  // ---- 显影波前（与参考实测同向、同速、同曲线）----
+  float wave = dot(uv - 0.5, vec2(0.38, -0.66));
+  wave += 0.10 * sin(p.x * 5.1 + t * 1.6) + 0.235 * mist + 0.068 * silk;
+  float drift = wave - (progress - 0.67) * 1.74;
+  float veil = smoothstep(-0.30, 0.28, drift);
+  float remaining = veil * unresolved;
+  float rim = exp(-(drift * drift) / 0.020) * unresolved;
+
+  // ---- 清晰照片（mip 逐级下降）与液态雾膜（按流场折射取样；按需分支省软件光栅开销）----
+  float baseBlur = max(0.0, log2(minPx / 12.0));
+  float detailMip = max(0.0, baseBlur - 1.9) * unresolved;
+  vec3 sharp = vec3(0.0);
+  if (remaining < 0.998) sharp = textureLod(uTex, uv, clamp(detailMip + 1.45 * remaining, 0.0, 7.5)).rgb;
+
+  vec3 col = sharp;
+  if (remaining > 0.002) {
+    vec2 offsUv = (bend * 1.55 + vec2(silk) * 0.22) * 0.32 * remaining;
+    float fogMip = clamp(baseBlur + mist * 1.4 + 0.35 * remaining, 0.0, 7.5);
+    vec3 fog = textureLod(uTex, clamp(uv + offsUv, 0.002, 0.998), fogMip).rgb;
+    // 液态丝光 / 暖金晕彩
+    vec2 eddy = vec2(sin(flow.y * 5.1 - 1.9 * t + mist * 2.3), cos(flow.x * 4.2 + 1.1 * t - mist));
+    vec3 core = textureLod(uTex, clamp(uv * 0.62 + 0.19 + eddy * 0.20, 0.01, 0.99), clamp(baseBlur - 0.2, 0.0, 7.0)).rgb;
+    core = mix(core, fog, 0.35);
+    core /= max(0.18, max(core.r, max(core.g, core.b)));
+    float swirl = 0.5 + 0.5 * cos(15.0 * flow.y + 4.0 * silk + 3.0 * t);
+    float silkGlow = pow(max(0.0, 0.5 + 0.5 * sin(12.5 * flow.x - 2.4 * t + 5.5 * silk + 1.8 * mist)), 3.0);
+    vec3 ink = pow(max(fog, 0.0), vec3(1.55)) * (0.72 + 0.40 * mist) + 0.02;
+    ink += core * (0.06 + 0.21 * swirl * swirl) * (0.9 + mist);
+    ink += vec3(1.0, 0.72, 0.44) * silkGlow * 0.085 * (0.55 + 0.45 * core.r + 0.25 * mist);
+    col = (remaining >= 0.998) ? ink : mix(sharp, ink, remaining);
+    // 液态前缘折射亮边
+    vec3 rimCol = mix(vec3(1.0, 0.80, 0.56), core, 0.35);
+    col += rimCol * rim * 0.34 * (0.50 + 0.50 * smoothstep(0.0, 0.50, progress));
+  }
+
+  // ---- 显影颗粒噪点（完成归零）----
+  col += (hash12(gl_FragCoord.xy + vec2(t * 31.0, t * 17.0)) - 0.5) * (0.045 * remaining + 0.020 * unresolved);
+
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+  // Pass B：GPU 点精灵粒子（三层视差悬浮微粒 2200 + 上浮显影颗粒 120；顶点着色器按流场与波前计算位置/显隐）
+  const PVERT = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aBase;
+layout(location=1) in vec2 aSeed;
+layout(location=2) in vec4 aMeta; // x: depth(0/0.5/1/2)  y: sizeJ  z: colorMix  w: gate
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uProgress;
+uniform float uDensity;
+uniform float uDpr;
+out vec3 vColor;
+out float vAlpha;
+out float vKind;
+
+const mat2 ROT = mat2(1.57, 1.12, -1.12, 1.57);
+float hash12(vec2 p){
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i), b = hash12(i + vec2(1.0, 0.0));
+  float c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm2(vec2 p){
+  float n = 0.64 * vnoise(p);
+  p = ROT * p * 2.03 + vec2(9.2, 4.6);
+  n += 0.36 * vnoise(p);
+  return n;
+}
+float fbm3(vec2 p){
+  float n = 0.58 * vnoise(p);
+  p = ROT * p * 2.02 + vec2(13.7, 7.1);
+  n += 0.29 * vnoise(p);
+  p = ROT * p * 2.01 + vec2(5.3, 19.4);
+  n += 0.13 * vnoise(p);
+  return n;
+}
+
+void main(){
+  if (aMeta.w > uDensity) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    vColor = vec3(0.0); vAlpha = 0.0; vKind = 0.0;
+    return;
+  }
+  float aspect = uRes.x / uRes.y;
+  float minPx = min(uRes.x, uRes.y);
+  float t = uTime * 0.30;
+  bool floater = aMeta.x > 1.5;
+  float depth = floater ? 0.85 : aMeta.x;
+  float ph = aSeed.x * 6.2831853;
+  float sp = 0.55 + aSeed.y * 0.90;
+
+  // 基础位置（uv 左上原点）→ 流场漂移
+  vec2 p0 = (aBase - 0.5) * vec2(aspect, 1.0);
+  vec2 uv;
+  if (!floater) {
+    p0 += vec2(sin(p0.y * (3.2 + depth * 2.2) + t * (0.45 + depth * 0.25) + ph),
+               cos(p0.x * (2.8 + depth * 2.0) - t * (0.38 + depth * 0.22) + ph * 0.7)) * (0.010 + 0.020 * depth);
+    p0 += vec2(sin(t * 0.14 * sp + ph), cos(t * 0.11 * sp + ph * 1.3)) * (0.008 + 0.016 * depth);
+    uv = p0 / vec2(aspect, 1.0) + 0.5;
+  } else {
+    p0.y -= t * 0.040 * sp + uTime * 0.020 * sp;
+    p0.x += sin(uTime * 0.42 * sp + ph + p0.y * 5.0) * 0.020;
+    p0.y = mod(p0.y + 0.62, 1.24) - 0.62;
+    p0.x = mod(p0.x + 0.62, 1.24) - 0.62;
+    uv = p0 / vec2(aspect, 1.0) + 0.5;
+  }
+
+  // 与主着色器一致的流场/波前，算出该粒子处的 remaining / rim
+  vec2 p = (uv - 0.5) * uRes / minPx;
+  vec2 q = p * vec2(0.94, 1.04);
+  float fA = fbm2(q * 2.15 + vec2(t * 0.92, -0.52 * t));
+  float fB = fbm2(q * 1.95 + vec2(5.2 - t * 0.74, 1.4 + t * 0.30));
+  vec2 bend = vec2(fA, fB) - 0.5;
+  vec2 flow = q + bend * 0.34;
+  float mist = (fbm3(flow * 3.08 + vec2(0.28 * t, 0.95 * t)) - 0.5) * 1.80;
+  float silk = (fbm3(flow * 5.45 + mist * 0.12 - vec2(t * 0.86, 0.10 * t)) - 0.5) * 1.80;
+  float progress = clamp(uProgress, 0.0, 1.0);
+  float unresolved = 1.0 - smoothstep(0.75, 1.0, progress);
+  float wave = dot(uv - 0.5, vec2(0.38, -0.66)) + 0.10 * sin(p.x * 5.1 + t * 1.6) + 0.235 * mist + 0.068 * silk;
+  float drift = wave - (progress - 0.67) * 1.74;
+  float veil = smoothstep(-0.30, 0.28, drift);
+  float remaining = veil * unresolved;
+  float rim = exp(-(drift * drift) / 0.020) * unresolved;
+
+  float vis = floater ? (remaining * (0.34 + 0.90 * rim) + 0.10 * rim)
+                      : (remaining * (0.55 + 0.70 * rim) + 0.22 * rim);
+  float tw = 0.42 + 0.58 * pow(0.5 + 0.5 * sin(uTime * (1.4 + aSeed.y * 2.4) + ph * 1.3), 1.7);
+
+  // 边缘淡出（避免上浮颗粒循环时突兀出现）
+  float edge = smoothstep(0.0, 0.07, uv.x) * smoothstep(0.0, 0.07, 1.0 - uv.x)
+             * smoothstep(0.0, 0.07, uv.y) * smoothstep(0.0, 0.07, 1.0 - uv.y);
+  if (floater) vis *= edge;
+
+  vec3 warm = vec3(1.0, 0.86, 0.68);
+  vec3 cool = vec3(0.72, 0.83, 1.0);
+  vec3 col;
+  float alphaBase;
+  float sizeCss;
+  if (floater) {
+    col = mix(vec3(1.0, 0.88, 0.70), vec3(1.0, 0.74, 0.50), aMeta.z);
+    alphaBase = 0.92;
+    sizeCss = mix(4.8, 8.4, aMeta.y);
+    vKind = 2.0;
+  } else if (depth < 0.28) {
+    col = mix(warm, cool, step(0.56, aMeta.z));
+    alphaBase = 0.74;
+    sizeCss = mix(1.6, 2.5, aMeta.y);
+    vKind = 0.0;
+  } else if (depth < 0.78) {
+    col = mix(warm, cool, step(0.52, aMeta.z));
+    alphaBase = 0.78;
+    sizeCss = mix(2.4, 3.8, aMeta.y);
+    vKind = 1.0;
+  } else {
+    col = mix(warm, cool, step(0.60, aMeta.z));
+    alphaBase = 0.62;
+    sizeCss = mix(4.0, 6.4, aMeta.y);
+    vKind = 3.0;
+  }
+
+  gl_PointSize = max(1.0, sizeCss * uDpr * (0.84 + 0.26 * tw));
+  gl_Position = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
+  vColor = col;
+  vAlpha = vis * tw * alphaBase;
+}`;
+
+  const PFRAG = `#version 300 es
+precision highp float;
+in vec3 vColor;
+in float vAlpha;
+in float vKind;
+out vec4 outColor;
+void main(){
+  vec2 pc = gl_PointCoord - 0.5;
+  float d = length(pc) * 2.0;
+  if (d > 1.0) discard;
+  float a;
+  if (vKind > 1.5) {
+    // 上浮显影颗粒：柔和光点（亮核 + 大光晕）
+    float core = smoothstep(0.34, 0.0, d);
+    float halo = exp(-d * d * 4.2) * 0.42;
+    a = (core * 0.85 + halo) * vAlpha;
+  } else if (vKind > 2.5) {
+    // 近层：柔焦光斑
+    a = exp(-d * d * 4.6) * (0.55 + 0.45 * smoothstep(0.42, 0.0, d)) * vAlpha;
+  } else {
+    // 远/中层：细星尘（亮核 + 轻晕）
+    float core = smoothstep(0.46, 0.0, d);
+    float halo = exp(-d * d * 3.6) * 0.26;
+    a = (core + halo) * vAlpha;
+  }
+  if (a < 0.004) discard;
+  outColor = vec4(vColor * a, a);
+}`;
+
+  function createGLRenderer(cv){
+    let gl = null;
+    try {
+      gl = cv.getContext('webgl2', { alpha:false, antialias:false, depth:false, stencil:false, premultipliedAlpha:false, powerPreference:'high-performance' });
+    } catch (e) { gl = null; }
+    if (!gl) return null;
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      if (!sh) return null;
+      gl.shaderSource(sh, src); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); return null; }
+      return sh;
+    };
+    const vs = compile(gl.VERTEX_SHADER, VERT);
+    const fs = compile(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return null;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl.deleteProgram(prog); return null; }
+    gl.useProgram(prog);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    // 硬件 GPU 用三线性 mip（雾膜丝滑）；软件光栅（SwiftShader / llvmpipe 等无 GPU 环境）退为单级 mip，保证 60fps 流畅
+    let mipFilter = gl.LINEAR_MIPMAP_LINEAR;
+    try {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rname = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '');
+      if (/swiftshader|llvmpipe|software/i.test(rname)) mipFilter = gl.LINEAR_MIPMAP_NEAREST;
+    } catch (e) {}
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mipFilter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const U = {
+      tex: gl.getUniformLocation(prog, 'uTex'),
+      res: gl.getUniformLocation(prog, 'uRes'),
+      time: gl.getUniformLocation(prog, 'uTime'),
+      progress: gl.getUniformLocation(prog, 'uProgress'),
+      density: gl.getUniformLocation(prog, 'uDensity')
+    };
+    gl.uniform1i(U.tex, 0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+
+    // —— Pass B：粒子程序与静态属性缓冲（2320 颗：1500 远 + 500 中 + 200 近 + 120 上浮）——
+    const pvs = compile(gl.VERTEX_SHADER, PVERT);
+    const pfs = compile(gl.FRAGMENT_SHADER, PFRAG);
+    if (!pvs || !pfs) return null;
+    const pprog = gl.createProgram();
+    gl.attachShader(pprog, pvs); gl.attachShader(pprog, pfs); gl.linkProgram(pprog);
+    gl.deleteShader(pvs); gl.deleteShader(pfs);
+    if (!gl.getProgramParameter(pprog, gl.LINK_STATUS)) { gl.deleteProgram(pprog); return null; }
+    const P = {
+      res: gl.getUniformLocation(pprog, 'uRes'),
+      time: gl.getUniformLocation(pprog, 'uTime'),
+      progress: gl.getUniformLocation(pprog, 'uProgress'),
+      density: gl.getUniformLocation(pprog, 'uDensity'),
+      dpr: gl.getUniformLocation(pprog, 'uDpr')
+    };
+    // 固定种子生成粒子属性：uv(2) seed(2) meta(depth, sizeJ, colorMix, gate)
+    const LAYERS = [[1500, 0.0, 0.28], [500, 0.5, 0.78], [200, 1.0, 1.0], [120, 2.0, 2.0]];
+    const pCount = LAYERS.reduce((a, l) => a + l[0], 0);
+    const pData = new Float32Array(pCount * 8);
+    let ps = 0x2468ace1 >>> 0;
+    const prnd = () => { ps ^= ps << 13; ps >>>= 0; ps ^= ps >>> 17; ps ^= ps << 5; ps >>>= 0; return ps / 4294967296; };
+    let pi = 0;
+    for (const [cnt, dLo, dHi] of LAYERS) {
+      for (let k = 0; k < cnt; k++, pi++) {
+        const o = pi * 8;
+        pData[o] = prnd(); pData[o + 1] = prnd();
+        pData[o + 2] = prnd(); pData[o + 3] = prnd();
+        pData[o + 4] = dLo === dHi ? dLo : dLo + prnd() * (dHi - dLo);
+        pData[o + 5] = prnd();
+        const cm = prnd();
+        pData[o + 6] = dLo === 2.0 ? cm : (cm < 0.58 ? cm * 0.35 : 0.58 + (cm - 0.58) * 0.42); // 58% 暖 42% 冷
+        pData[o + 7] = prnd();
+      }
+    }
+    const pbuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, pbuf);
+    gl.bufferData(gl.ARRAY_BUFFER, pData, gl.STATIC_DRAW);
+    const pvao = gl.createVertexArray();
+    gl.bindVertexArray(pvao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pbuf);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 32, 8);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+    gl.bindVertexArray(null);
+
+    let ready = false;
+    let curW = 1, curH = 1, curDpr = 1, curDensity = 1.0;
+    return {
+      kind: 'webgl2',
+      resize(w, h, cssW, dprVal){
+        cv.width = w; cv.height = h; curW = w; curH = h; curDpr = dprVal || 1;
+        curDensity = cssW <= 356 ? 0.66 : 1.0;
+        gl.viewport(0, 0, w, h);
+        gl.useProgram(prog);
+        gl.uniform2f(U.res, w, h);
+        gl.uniform1f(U.density, curDensity);
+      },
+      upload(src){
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        ready = true;
+      },
+      draw(timeSec, progress){
+        if (!ready || gl.isContextLost()) return;
+        // Pass A：液态显影
+        gl.disable(gl.BLEND);
+        gl.useProgram(prog);
+        gl.bindVertexArray(vao);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1f(U.time, timeSec);
+        gl.uniform1f(U.progress, progress);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // Pass B：粒子（完成时 remaining=0，跳过）
+        if (progress < 0.9995) {
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE);
+          gl.useProgram(pprog);
+          gl.bindVertexArray(pvao);
+          gl.uniform2f(P.res, curW, curH);
+          gl.uniform1f(P.time, timeSec);
+          gl.uniform1f(P.progress, progress);
+          gl.uniform1f(P.density, curDensity);
+          gl.uniform1f(P.dpr, curDpr);
+          gl.drawArrays(gl.POINTS, 0, pCount);
+          gl.disable(gl.BLEND);
+          gl.bindVertexArray(null);
+        }
+      }
+    };
+  }
+
+  // 无 WebGL2 时的 Canvas2D 兜底：液波扭曲薄雾 + 粒子（仅保功能，不冒充 WebGL 主质感）
+  function createFallbackRenderer(cv){
+    const g = cv.getContext('2d');
+    if (!g) return null;
+    let sc = null, pw = 1, ph = 1, pd = 1;
+    const dots = (() => { let s = 77317; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+      return Array.from({ length: 150 }, (_, i) => ({ u: r(), v: r(), ph: r() * 6.283, sp: .3 + r() * .8, d: r(), warm: i % 3 !== 0 })); })();
+    return {
+      kind: 'canvas2d',
+      resize(w, h){
+        cv.width = w; cv.height = h; pw = w; ph = h; pd = dpr;
+      },
+      upload(src){ sc = src; },
+      draw(timeSec, progress){
+        if (!sc) return;
+        const t = timeSec, rem = 1 - smooth(0.78, 1.0, progress);
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+        g.fillStyle = '#14110f'; g.fillRect(0, 0, pw, ph);
+        if (rem < 0.002) { g.drawImage(sc, 0, 0, pw, ph); return; }
+        // 波状液态薄雾层（低透明 + 波状明暗带）
+        g.save();
+        g.globalAlpha = 0.8 * rem;
+        g.filter = `blur(${(2 + 4 * rem).toFixed(1)}px) saturate(${(0.8 + 0.2 * (1 - rem)).toFixed(2)})`;
+        g.drawImage(sc, 0, 0, pw, ph);
+        g.restore();
+        g.save();
+        g.globalCompositeOperation = 'screen';
+        for (let k = 0; k < 5; k++) {
+          const y0 = ((k / 5 + 0.1 * Math.sin(t * 0.5 + k * 1.7)) % 1) * ph;
+          const gr = g.createLinearGradient(0, y0 - ph * 0.12, 0, y0 + ph * 0.14);
+          const a = 0.18 * rem * (0.6 + 0.4 * Math.sin(t * 0.8 + k));
+          gr.addColorStop(0, 'rgba(255,190,140,0)');
+          gr.addColorStop(0.5, `rgba(255,205,158,${a.toFixed(3)})`);
+          gr.addColorStop(1, 'rgba(120,150,220,0)');
+          g.fillStyle = gr;
+          g.save(); g.translate(pw * 0.5, y0); g.rotate(0.35 + 0.12 * Math.sin(t * 0.4 + k)); g.fillRect(-pw, -ph * 0.05, pw * 2, ph * 0.1); g.restore();
+        }
+        g.restore();
+        // 粒子
+        g.save();
+        for (const p of dots) {
+          const x = ((p.u + t * 0.012 * p.sp) % 1) * pw;
+          const y = ((p.v + 0.02 * Math.sin(t * p.sp + p.ph)) * ph + ph) % ph;
+          const a = (0.25 + 0.55 * Math.abs(Math.sin(t * p.sp * 2 + p.ph))) * rem;
+          g.fillStyle = p.warm ? `rgba(255,220,178,${a.toFixed(3)})` : `rgba(190,214,244,${(a * 0.85).toFixed(3)})`;
+          g.beginPath(); g.arc(x, y, 0.7 + p.d * 1.4, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+      }
+    };
+  }
+
+  function ensureRenderer(){
+    if (renderer) return;
+    renderer = createGLRenderer(canvas);
+    if (renderer) { renderKind = 'webgl2'; return; }
+    // 无 WebGL2：把画布换成 Canvas2D 兜底（保持同一 id/aria-label）
+    const fb = document.createElement('canvas');
+    fb.id = 'rfCanvas';
+    fb.setAttribute('aria-label', '暖暮山湖，显影画面');
+    screen.replaceChild(fb, canvas);
+    canvas = fb;
+    renderer = createFallbackRenderer(canvas);
+    renderKind = renderer ? 'canvas2d' : '';
+  }
+
+  // ============ 画布尺寸与离屏场景 ============
+  function initCanvas(){
+    const cw = screen.clientWidth, ch = screen.clientHeight;
+    if (!cw || !ch) return;
+    W = cw; H = ch; dpr = Math.min(2, window.devicePixelRatio || 1);
+    ensureRenderer();
+    if (!renderer) return;
+    renderer.resize(Math.round(W * dpr), Math.round(H * dpr), W, dpr);
+
+    scene = document.createElement('canvas');
+    scene.width = canvas.width; scene.height = canvas.height;
+    const sg = scene.getContext('2d');
+    sg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    renderScene(sg, W, H);
+    renderer.upload(scene);
+
+    if (phase === 'error') drawCrisp();
+    else if (!developing || amount >= 1) drawCrisp();
+    else drawDeveloping();
+  }
+
+  // ============ 三套绘制：显影中 / 清晰完成 / 错误（错误由 CSS class 压暗去饱和） ============
+  function drawCrisp(){
+    if (!renderer) return;
+    renderer.draw(0, 1);
+  }
+
+  function drawError(){
+    drawCrisp();
+  }
+
+  function drawDeveloping(){
+    if (!renderer || !scene) return;
+    renderer.draw(elapsed / 1000, amount);
+  }
+
+  // ============ 状态栏 ============
+  function displayStatus(){
+    if (phase === 'error') return 'error';
+    if (phase === 'complete') return developing ? 'refining' : 'complete';
+    return phase;
+  }
+
+  function setIcon(kind){
+    iconEl.innerHTML = kind === 'check' ? ICON.check : kind === 'alert' ? ICON.alert : ICON.spinner;
+  }
+
+  function updateBar(force = false){
+    const ds = displayStatus();
+    const key = `${ds}|${statusFaded}|${phase === 'complete' && developing}`;
+    if (!force && key === statusKey) return;
+    statusKey = key;
+
+    const activeIdx = ORDER.indexOf(ds);
+    dots.forEach((d, i) => {
+      d.classList.toggle('is-done', activeIdx > i);
+      d.classList.toggle('is-active', activeIdx === i);
+    });
+    root.classList.toggle('is-complete', ds === 'complete');
+    root.classList.toggle('is-error', ds === 'error');
+    root.dataset.status = ds;
+    root.dataset.phase = phase;
+    root.dataset.renderer = renderKind;
+    root.setAttribute('aria-busy', developing && ds !== 'error' ? 'true' : 'false');
+
+    stateEl.textContent = LABELS[ds];
+    if (ds === 'complete') setIcon('check');
+    else if (ds === 'error') setIcon('alert');
+    else setIcon('spinner');
+
+    statusWrap.classList.toggle('is-faded', statusFaded);
+    statusWrap.setAttribute('aria-hidden', statusFaded ? 'true' : 'false');
+
+    btn.classList.toggle('is-error', ds === 'error');
+    btnTxt.textContent = ds === 'error' ? '重试' : '重新显影';
+    btnIcon.innerHTML = ICON.refresh;
+    btn.setAttribute('aria-label', ds === 'error' ? '重试显影' : '重新显影');
+  }
+
+  function syncStatusAttr(){
+    root.dataset.status = displayStatus();
+    root.dataset.phase = phase;
+    root.dataset.amount = amount.toFixed(3);
+  }
+
+  // ============ 任务调度 ============
+  function stopLoop(){
+    cancelAnimationFrame(raf); raf = 0; last = -1;
+  }
+
+  function scheduleFade(){
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {
+      if (!developing && phase === 'complete') {
+        statusFaded = true;
+        updateBar(true);
+      }
+    }, 1200);
+  }
+
+  function finishJob(){
+    stopLoop();
+    developing = false;
+    phase = 'complete';
+    amount = 1;
+    drawCrisp();
+    statusFaded = false;
+    statusKey = '';
+    updateBar(true);
+    syncStatusAttr();
+    scheduleFade();
+  }
+
+  function startJob(){
+    stopLoop();
+    clearTimeout(fadeTimer);
+    statusFaded = false;
+    statusKey = '';
+    phase = 'queued';
+    developing = true;
+    amount = 0;
+    elapsed = 0;
+    last = -1;
+    root.classList.remove('is-error');
+
+    if (reduced) {
+      // 降动效：直接给出清晰图 + Ready，1.2s 后仅状态字淡出
+      phase = 'complete'; developing = false; amount = 1;
+      drawCrisp();
+      updateBar(true);
+      syncStatusAttr();
+      scheduleFade();
+      return;
+    }
+    drawDeveloping();
+    updateBar(true);
+    syncStatusAttr();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function tick(now){
+    if (!developing) return;
+    const dt = last >= 0 ? Math.min(64, now - last) : 0;
+    last = now;
+    elapsed += dt;
+
+    // 阶段切换（毫秒级时间线，与参考实测一致）
+    if (phase === 'queued' && elapsed >= T_GEN - 0.001) phase = 'generating';
+    if (phase === 'generating' && elapsed >= T_REF - 0.001) phase = 'refining';
+    if (phase === 'refining' && elapsed >= T_DONE - 0.001) phase = 'complete';
+
+    const target = TARGET[phase] ?? 0;
+    if (phase === 'queued') {
+      amount = 0;
+    } else {
+      amount = Math.min(target, amount + dt / (STAGE_DURATION * 9));
+    }
+
+    drawDeveloping();
+    updateBar();
+    syncStatusAttr();
+
+    if (phase === 'complete' && amount >= 1) {
+      finishJob();
+      return;
+    }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function setStatus(next){
+    if (next === 'error') {
+      stopLoop();
+      clearTimeout(fadeTimer);
+      phase = 'error'; developing = false; statusFaded = false; statusKey = ''; amount = 0;
+      drawError();
+      updateBar(true);
+      syncStatusAttr();
+      return true;
+    }
+    if (next === 'restart' || next === 'queued') { startJob(); return true; }
+    if (next === 'complete') {
+      stopLoop(); clearTimeout(fadeTimer);
+      developing = false; phase = 'complete'; amount = 1;
+      drawCrisp(); statusFaded = false; statusKey = '';
+      updateBar(true); syncStatusAttr(); scheduleFade();
+      return true;
+    }
+    return false;
+  }
+
+  btn.addEventListener('click', () => { startJob(); });
+
+  // 嵌入 API
+  window.RF = {
+    setStatus,
+    restart: startJob,
+    getState: () => ({ status: displayStatus(), phase, amount, developing, faded: statusFaded, renderer: renderKind })
+  };
+
+  // 初始化
+  initCanvas();
+  if (window.ResizeObserver) {
+    let rt = 0;
+    new ResizeObserver(() => {
+      clearTimeout(rt);
+      rt = setTimeout(() => { initCanvas(); if (!developing && phase !== 'error') drawCrisp(); }, 40);
+    }).observe(screen);
+  }
+  reduceMQ.addEventListener && reduceMQ.addEventListener('change', e => { reduced = e.matches; });
+  // 自动播放一次（与参考演示一致），可随时用「重新显影」重播
+  startJob();
+})();
+</script>
+</body>
+</html>

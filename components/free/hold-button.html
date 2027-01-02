@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>长按确认 · Hold Button（原创变体）</title>
+<!--
+  原创变体：Hold Button（长按确认）
+  仅参考公开演示的交互机制：按住 2.0s 从左往右液体填充（6px 波浪前缘），
+  提前松手 200ms 退完，完成后 Deleted 淡入/去模糊/上移 3px，松手后 1.2s 复位。
+  结构、配色、材质、代码均为从零原创，不包含参考站源码或素材。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    background:var(--host-bg,transparent);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg,transparent);
+  }
+  .hold{
+    position:relative;display:inline-flex;align-items:center;justify-content:center;
+    width:166px;height:44px;padding:0;border:0;border-radius:14px;
+    background:linear-gradient(180deg,#1d2a30 0%,#141e23 55%,#0e161a 100%);
+    color:#eef7f3;font:inherit;font-size:14px;font-weight:600;letter-spacing:.005em;
+    cursor:pointer;outline:none;overflow:hidden;isolation:isolate;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+    user-select:none;-webkit-user-select:none;
+    transform:scale(1);
+    box-shadow:
+      0 14px 24px -14px rgba(13,24,28,.62),
+      0 4px 8px -5px rgba(13,24,28,.45),
+      inset 0 1px 0 rgba(255,255,255,.20),
+      inset 0 -1px 0 rgba(0,0,0,.45),
+      0 0 0 1px rgba(10,18,22,.55);
+    transition:transform .12s cubic-bezier(.23,1,.32,1);
+    will-change:transform;
+  }
+  .hold.pressing{transform:scale(.97);}
+  .hold:focus-visible{outline:2px solid rgba(111,198,172,.95);outline-offset:4px;}
+  .hold::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 0 0 1px rgba(180,228,214,.10);
+    opacity:.65;animation:rimBreathe 5.4s ease-in-out infinite alternate;
+  }
+  @keyframes rimBreathe{from{opacity:.55}to{opacity:.95}}
+
+  .layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;
+    white-space:nowrap;pointer-events:none;}
+  .layer svg{width:16px;height:16px;flex:0 0 auto;display:block;}
+  .base{z-index:1;color:#eef7f3;transition:opacity .2s ease;}
+  .fillwrap{z-index:2;position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;}
+  .fill{
+    position:absolute;left:0;top:0;bottom:0;width:0%;
+    background:
+      radial-gradient(120% 140% at 20% 0%,rgba(190,242,226,.42),transparent 46%),
+      linear-gradient(180deg,#3f907c 0%,#2c7a67 46%,#1f6153 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -2px 4px rgba(0,0,0,.20);
+    will-change:width;
+  }
+  .crest{
+    position:absolute;top:-2px;bottom:-2px;right:-5px;width:7px;opacity:0;
+    background:
+      radial-gradient(100% 20% at 50% 10%,rgba(255,255,255,.60),transparent 70%),
+      linear-gradient(180deg,rgba(201,244,232,.92),rgba(111,198,172,.62) 45%,rgba(91,176,152,.74));
+    filter:drop-shadow(0 0 4px rgba(155,235,213,.45));
+    border-radius:4px;
+  }
+  .filllabel{z-index:3;color:#f8fffc;clip-path:inset(0 100% 0 0);text-shadow:0 1px 1px rgba(0,0,0,.18);}
+  .done{z-index:4;color:#f8fffc;opacity:0;filter:blur(2px);transform:translateY(3px);
+    transition:opacity .2s ease,filter .2s ease,transform .2s cubic-bezier(.23,1,.32,1);}
+  .hold[data-phase="done"] .base{opacity:0;}
+  .hold[data-phase="done"] .filllabel{opacity:0;}
+  .hold[data-phase="done"] .done{opacity:1;filter:blur(0);transform:translateY(0);}
+
+  @media (prefers-reduced-motion:reduce){
+    .hold::before{animation:none}
+    .hold{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <button type="button" class="hold" data-phase="idle" aria-label="Hold to delete">
+    <span class="layer base" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.8h5V7M6.2 7l.9 11.2a1.8 1.8 0 0 0 1.8 1.6h6.2a1.8 1.8 0 0 0 1.8-1.6L17.8 7M10 11v5M14 11v5"/></svg>
+      <span>Hold to delete</span>
+    </span>
+    <span class="fillwrap" aria-hidden="true"><span class="fill"><span class="crest"></span></span></span>
+    <span class="layer filllabel" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.8h5V7M6.2 7l.9 11.2a1.8 1.8 0 0 0 1.8 1.6h6.2a1.8 1.8 0 0 0 1.8-1.6L17.8 7M10 11v5M14 11v5"/></svg>
+      <span>Hold to delete</span>
+    </span>
+    <span class="layer done" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 12.5l4.5 4.5L19.2 6.8"/></svg>
+      <span>Deleted</span>
+    </span>
+  </button>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = document.querySelector('.hold');
+  const fill = el.querySelector('.fill');
+  const crest = el.querySelector('.crest');
+  const filllabel = el.querySelector('.filllabel');
+  const HOLD_MS = 2000, RELEASE_MS = 200, RESET_MS = 1200;
+  let phase = 'idle';
+  let p = 0;
+  let raf = 0;
+  let holding = false;
+  let holdStart = 0;
+  let drain = null; // {t0, from, dur, then}
+  let resetTimer = 0;
+
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+
+  function paint() {
+    const w = (p * 100).toFixed(3) + '%';
+    fill.style.width = w;
+    filllabel.style.clipPath = `inset(0 ${((1 - p) * 100).toFixed(3)}% 0 0)`;
+    crest.style.opacity = (p > 0.012 && p < 0.996) ? '1' : '0';
+  }
+  function setPhase(next) {
+    phase = next;
+    el.dataset.phase = next;
+  }
+  function clearTimers() {
+    if (raf) cancelAnimationFrame(raf), raf = 0;
+    if (resetTimer) clearTimeout(resetTimer), resetTimer = 0;
+    drain = null;
+  }
+
+  function startDrain(dur, onDone) {
+    const from = p;
+    if (REDUCED || from <= 0.001) {
+      p = 0; paint(); if (onDone) onDone(); return;
+    }
+    drain = { t0: performance.now(), from, dur, onDone };
+    loop();
+  }
+  function holdLoop(now) {
+    if (phase !== 'holding') return;
+    p = clamp((now - holdStart) / HOLD_MS);
+    paint();
+    if (p >= 1) {
+      p = 1; paint();
+      setPhase('done');
+      raf = 0;
+      return;
+    }
+    raf = requestAnimationFrame(holdLoop);
+  }
+  function loop() {
+    if (raf) return;
+    const step = (now) => {
+      raf = 0;
+      if (drain) {
+        const d = drain;
+        const t = clamp((now - d.t0) / d.dur);
+        p = d.from * (1 - easeOutCubic(t));
+        paint();
+        if (t >= 1) { p = 0; paint(); drain = null; if (d.onDone) d.onDone(); }
+        else raf = requestAnimationFrame(step);
+      } else if (phase === 'holding') {
+        raf = requestAnimationFrame(holdLoop);
+      }
+    };
+    raf = requestAnimationFrame(step);
+  }
+
+  function startHold() {
+    clearTimers();
+    if (phase === 'done') return;
+    setPhase('holding');
+    el.classList.add('pressing');
+    holding = true;
+    holdStart = performance.now();
+    p = 0; paint();
+    if (REDUCED) {
+      p = 1; paint();
+      el.classList.remove('pressing');
+      holding = false;
+      setPhase('done');
+      return;
+    }
+    raf = requestAnimationFrame(holdLoop);
+  }
+  function endHold() {
+    el.classList.remove('pressing');
+    if (!holding) return;
+    holding = false;
+    if (phase === 'holding') {
+      clearTimers();
+      setPhase('idle');
+      startDrain(RELEASE_MS);
+    } else if (phase === 'done') {
+      resetTimer = setTimeout(() => {
+        resetTimer = 0;
+        if (phase !== 'done') return;
+        setPhase('idle');
+        startDrain(RELEASE_MS);
+      }, RESET_MS);
+    }
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (phase === 'done') return;
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    startHold();
+  });
+  el.addEventListener('pointerup', endHold);
+  el.addEventListener('pointercancel', endHold);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+
+  el.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!holding) startHold();
+    }
+  });
+  el.addEventListener('keyup', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      endHold();
+    }
+  });
+
+  paint();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>熔丝按钮 · Fuse Button（原创变体）</title>
+<!--
+  原创变体：Fuse Button（熔丝按钮）
+  仅参考公开演示的交互机制：点击「封存」后 200ms 交叉淡化到「撤回」，
+  右侧圆形熔丝环 4 秒烧完（数字 4→3→2→1），悬停时暂停，烧完自动淡回；
+  点「撤回」立即淡回。按钮材质、图标、文案、配色与全部代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#1f1a17;
+    --brass:#c89e68;
+    --brass-hi:#f6e2c2;
+    --cream:#f6eee2;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg);
+  }
+  .fuse{
+    position:relative;display:inline-block;border-radius:17px;padding:1.5px;
+    background:linear-gradient(150deg,#f6e4c6 0%,#b88954 28%,#ecd2aa 52%,#8f673f 78%,#e6c79d 100%);
+    box-shadow:
+      0 20px 30px -18px rgba(48,34,22,.55),
+      0 8px 12px -8px rgba(48,34,22,.40),
+      0 0 26px -6px rgba(200,158,104,.36);
+    transform:scale(1);
+    transition:transform .16s cubic-bezier(.23,1,.32,1),box-shadow .16s ease;
+    will-change:transform;
+  }
+  .fuse::before{
+    content:"";position:absolute;inset:-1.5px;border-radius:inherit;pointer-events:none;z-index:2;
+    background:linear-gradient(100deg,transparent 28%,rgba(255,247,229,.62) 47%,transparent 62%);
+    background-size:240% 100%;background-position:120% 0;
+    mix-blend-mode:screen;opacity:.55;
+    animation:rimDrift 7.5s ease-in-out infinite;
+    -webkit-mask:linear-gradient(#000,#000) content-box,linear-gradient(#000,#000);
+    -webkit-mask-composite:xor;mask-composite:exclude;padding:1.5px;
+  }
+  @keyframes rimDrift{
+    0%,12%{background-position:130% 0}
+    55%,100%{background-position:-30% 0}
+  }
+  .fuse.is-pressing .fuse__btn{transform:scale(.968);filter:brightness(.955);}
+  .fuse__btn{
+    position:relative;display:block;width:166px;height:48px;padding:0;border:0;border-radius:15.5px;
+    background:
+      radial-gradient(120% 160% at 18% 0%,rgba(255,236,205,.13),transparent 46%),
+      linear-gradient(180deg,#352c26 0%,#241d19 48%,#181310 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255,243,222,.20),
+      inset 0 -2px 3px rgba(0,0,0,.45),
+      inset 0 0 0 1px rgba(16,12,10,.55);
+    cursor:pointer;outline:none;overflow:hidden;isolation:isolate;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+    font:inherit;color:var(--cream);
+    transform:scale(1);transition:transform .16s cubic-bezier(.23,1,.32,1),filter .16s ease;will-change:transform;
+  }
+  .fuse__btn::after{
+    content:"";position:absolute;left:12%;right:12%;top:0;height:46%;border-radius:14px 14px 50% 50%;
+    background:linear-gradient(180deg,rgba(255,244,224,.16),transparent);pointer-events:none;z-index:0;
+  }
+  .fuse:focus-within .fuse__btn{outline:2px solid rgba(168,118,63,.9);outline-offset:3px}
+  .fuse__btn:focus-visible{outline:none}
+  .layer{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:9px;
+    padding:0 18px;z-index:1;
+    transition:opacity .2s ease,transform .2s cubic-bezier(.22,1,.36,1),filter .2s ease;
+    will-change:opacity,transform;pointer-events:none;
+  }
+  .layer--idle{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+  .layer--undo{opacity:0;transform:translateY(5px) scale(.97);filter:blur(2px)}
+  .fuse[data-state="undo"] .layer--idle{opacity:0;transform:translateY(-5px) scale(.97);filter:blur(2px)}
+  .fuse[data-state="undo"] .layer--undo{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+  .layer svg{flex:0 0 auto;display:block}
+  .lbl{font-size:13px;font-weight:650;letter-spacing:.09em;white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+  .layer--idle .lbl{color:#f6ecdc}
+  .layer--undo .lbl{color:#f4dfc0}
+  .stack{width:18px;height:18px}
+  .ring{
+    position:relative;width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;
+    margin-left:1px;
+  }
+  .ring svg{position:absolute;inset:0;width:30px;height:30px;transform:rotate(-90deg)}
+  .ring__track{fill:none;stroke:rgba(246,226,194,.16);stroke-width:1.8}
+  .ring__bar{
+    fill:none;stroke:#f0c37d;stroke-width:1.8;stroke-linecap:round;
+    stroke-dasharray:69.115;stroke-dashoffset:0;
+    filter:drop-shadow(0 0 4px rgba(240,195,125,.55));
+  }
+  .ring__num{
+    position:relative;z-index:1;font-size:12.5px;font-weight:700;line-height:1;
+    font-variant-numeric:tabular-nums;color:#ffe9c6;letter-spacing:0;
+  }
+  .fuse.is-burning .ring{animation:ringBreath 1.6s ease-in-out infinite alternate}
+  @keyframes ringBreath{
+    from{filter:brightness(.94)}
+    to{filter:brightness(1.16)}
+  }
+  .fuse.is-paused .ring{animation:none;filter:brightness(.9)}
+  .fuse.is-paused .ring__bar{stroke:#d9c2a2;opacity:.86}
+  @media (max-width:480px){
+    .stage{padding:18px}
+    .fuse__btn{width:158px}
+    .lbl{font-size:12.5px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .fuse::before,.fuse.is-burning .ring{animation:none}
+    .layer,.fuse{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="fuse" id="fuse" data-state="idle">
+    <button class="fuse__btn" id="fuseBtn" type="button" aria-label="封存此页，四秒内可撤回">
+      <span class="layer layer--idle">
+        <svg class="stack" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 6.2 5 3.5h10l2 2.7v8.3a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5V6.2Z" stroke="#e3bd86" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M3.2 6.6h13.6M7.2 10.2h5.6" stroke="#f4e2c8" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <span class="lbl">封存此页</span>
+      </span>
+      <span class="layer layer--undo">
+        <span class="lbl">撤回封存</span>
+        <span class="ring" aria-hidden="true">
+          <svg viewBox="0 0 30 30">
+            <circle class="ring__track" cx="15" cy="15" r="11"/>
+            <circle class="ring__bar" id="ringBar" cx="15" cy="15" r="11"/>
+          </svg>
+          <span class="ring__num" id="ringNum">4</span>
+        </span>
+      </span>
+    </button>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DURATION = 4000;
+  const C = 2 * Math.PI * 11;
+  const fuse = document.getElementById('fuse');
+  const btn = document.getElementById('fuseBtn');
+  const bar = document.getElementById('ringBar');
+  const num = document.getElementById('ringNum');
+  bar.style.strokeDasharray = C.toFixed(3);
+
+  let state = 'idle';
+  let remaining = DURATION;
+  let paused = false;
+  let hover = false;
+  let pressing = false;
+  let last = 0;
+  let raf = 0;
+
+  function paint(){
+    const remain = Math.max(0, Math.min(DURATION, remaining));
+    bar.style.strokeDashoffset = (C * (1 - remain / DURATION)).toFixed(3);
+    num.textContent = String(Math.max(1, Math.ceil(remain / 1000)));
+  }
+
+  function stop(){ if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+
+  function loop(now){
+    raf = 0;
+    if (state !== 'undo') return;
+    const dt = Math.min(64, now - last);
+    last = now;
+    if (!paused && !hover) {
+      remaining -= dt;
+      if (remaining <= 0) { remaining = 0; paint(); setIdle(); return; }
+    }
+    paint();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function startLoop(){
+    stop();
+    if (REDUCED) {
+      // 减少动效：不做倒计时自动回落，只保留即时切换
+      paint();
+      return;
+    }
+    last = performance.now();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function setUndo(){
+    state = 'undo';
+    hover = false; // 点击当下鼠标还停在按钮上：先开始计时，离开再回来才暂停
+    remaining = DURATION;
+    fuse.dataset.state = 'undo';
+    fuse.classList.add('is-burning');
+    fuse.classList.remove('is-paused');
+    btn.setAttribute('aria-label', '撤回封存，四秒后自动恢复');
+    paint();
+    startLoop();
+  }
+
+  function setIdle(){
+    stop();
+    state = 'idle';
+    remaining = DURATION;
+    fuse.dataset.state = 'idle';
+    fuse.classList.remove('is-burning', 'is-paused');
+    btn.setAttribute('aria-label', '封存此页，四秒内可撤回');
+    paint();
+  }
+
+  // 指针按压反馈（按钮按下缩放）
+  const press = (on) => {
+    pressing = on;
+    fuse.classList.toggle('is-pressing', on);
+  };
+
+  fuse.addEventListener('pointerdown', (e) => { press(true); });
+  fuse.addEventListener('pointerup', () => press(false));
+  fuse.addEventListener('pointercancel', () => press(false));
+  fuse.addEventListener('pointerleave', () => { if (pressing) press(false); });
+
+  // 仅鼠标/手写笔触发悬停暂停，触摸抬手不残留 hover
+  fuse.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse') {
+      hover = true;
+      if (state === 'undo' && !REDUCED) {
+        fuse.classList.add('is-paused');
+      }
+    }
+  });
+  fuse.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') {
+      hover = false;
+      fuse.classList.remove('is-paused');
+      if (state === 'undo' && !raf && !REDUCED) startLoop();
+    }
+  });
+
+  btn.addEventListener('click', () => {
+    if (state === 'idle') {
+      setUndo();
+    } else {
+      setIdle();
+    }
+  });
+
+  // 离开页面再回来，避免一次性扣掉很久（惰性暂停）
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stop();
+    } else if (state === 'undo' && !hover && !REDUCED) {
+      last = performance.now();
+      raf = requestAnimationFrame(loop);
+    }
+  });
+
+  paint();
+})();
+</script>
+</body>
+</html>

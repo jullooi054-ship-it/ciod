@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>暖热提示 · Warm Tooltip（原创变体）</title>
+<!--
+  原创变体：Warm Tooltip（暖热提示）
+  仅参考公开演示的交互机制：冷态悬停延迟约 400ms 后弹出（160ms 内缩放 .94→1、
+  上移 4px、模糊 4px→0，同时滑行 8px 落位）；提示可见后 300ms 内移到兄弟按钮，
+  不等待延迟，提示内容立刻切换并沿水平方向滑到新按钮（约 320ms，带轻微侧倾）；
+  超过热窗口再次悬停则回到 400ms 冷延迟。触摸点按直接显示，键盘聚焦可见。
+  图标、文案、材质与全部代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --brass:#c89e68;
+    --cream:#f8efe1;
+    --amber:#efc386;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg);
+  }
+  .bar{
+    position:relative;display:flex;align-items:center;gap:6px;padding:8px;
+    border-radius:24px;
+    background:
+      radial-gradient(120% 180% at 18% 0%,rgba(255,238,212,.13),transparent 46%),
+      linear-gradient(180deg,#3a312b 0%,#27201c 52%,#1a1512 100%);
+    box-shadow:
+      0 22px 34px -20px rgba(44,30,20,.62),
+      0 9px 14px -9px rgba(44,30,20,.44),
+      0 0 0 1px rgba(201,160,107,.44),
+      inset 0 1px 0 rgba(255,243,224,.22),
+      inset 0 -2px 3px rgba(0,0,0,.46);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .bar::before{
+    content:"";position:absolute;left:12px;right:12px;top:0;height:46%;border-radius:22px 22px 50% 50%;
+    background:linear-gradient(180deg,rgba(255,244,226,.14),transparent);pointer-events:none;
+  }
+  .bar::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(100deg,transparent 34%,rgba(255,245,230,.09) 48%,transparent 60%);
+    background-size:240% 100%;background-position:130% 0;
+    animation:barSheen 7.8s ease-in-out infinite;
+    mix-blend-mode:screen;
+  }
+  @keyframes barSheen{0%,18%{background-position:130% 0}62%,100%{background-position:-36% 0}}
+  .tool{
+    position:relative;z-index:1;width:44px;height:44px;padding:0;border:0;border-radius:50%;
+    display:grid;place-items:center;cursor:pointer;outline:none;
+    background:
+      radial-gradient(100% 115% at 28% 12%,rgba(255,243,224,.14),transparent 52%),
+      linear-gradient(180deg,#40362f 0%,#2b231e 55%,#1d1714 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255,244,226,.22),
+      inset 0 -1px 0 rgba(0,0,0,.42),
+      0 5px 8px -6px rgba(0,0,0,.6),
+      0 0 0 1px rgba(201,160,107,.20);
+    color:#f4e7d3;
+    transition:transform .16s cubic-bezier(.23,1,.32,1),box-shadow .16s ease,color .16s ease,background .16s ease;
+    touch-action:manipulation;-webkit-user-select:none;user-select:none;
+  }
+  .tool svg{width:20px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;transition:transform .16s cubic-bezier(.23,1,.32,1)}
+  @media (hover:hover){
+    .tool:hover{
+      transform:translateY(-1px);
+      color:#fff3df;
+      background:
+        radial-gradient(100% 115% at 28% 12%,rgba(255,243,224,.22),transparent 54%),
+        linear-gradient(180deg,#4a3e35 0%,#322821 55%,#211a16 100%);
+      box-shadow:inset 0 1px 0 rgba(255,246,230,.30),inset 0 -1px 0 rgba(0,0,0,.42),0 8px 12px -7px rgba(0,0,0,.62),0 0 0 1px rgba(214,172,112,.34);
+    }
+  }
+  .tool.is-down{transform:scale(.93);color:var(--amber)}
+  .tool.is-active{color:#ffd9a0;box-shadow:inset 0 1px 0 rgba(255,246,230,.32),inset 0 0 0 1px rgba(232,179,108,.55),0 0 16px -5px rgba(232,179,108,.55),0 6px 10px -7px rgba(0,0,0,.62)}
+  .tool.is-active svg{transform:scale(1.06)}
+  .tool:focus-visible{box-shadow:inset 0 1px 0 rgba(255,246,230,.28),inset 0 0 0 1px rgba(232,179,108,.5),0 0 0 2px rgba(168,118,63,.95),0 0 0 4px rgba(238,234,226,.9)}
+  /* 提示胶囊：固定 104×34，按中心点定位，水平滑行动画由 JS 驱动 */
+  .warm-tip{
+    position:absolute;left:0;bottom:calc(100% + 8px);width:104px;height:34px;
+    z-index:5;pointer-events:none;will-change:transform;
+    transform:translate3d(0,0,0);
+    transform-origin:50% 100%;
+  }
+  .warm-tip__box{
+    position:relative;width:100%;height:100%;border-radius:10px;
+    display:flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;
+    background:
+      radial-gradient(110% 140% at 24% 0%,rgba(255,240,214,.14),transparent 50%),
+      linear-gradient(180deg,#3a312b 0%,#27201c 56%,#1b1613 100%);
+    box-shadow:
+      0 12px 18px -10px rgba(24,16,11,.68),
+      0 4px 7px -5px rgba(24,16,11,.5),
+      0 0 0 1px rgba(201,160,107,.46),
+      inset 0 1px 0 rgba(255,243,224,.24);
+    color:var(--cream);
+    opacity:0;transform:translateY(4px) scale(.94);filter:blur(4px);
+    transition:opacity .16s ease-out,transform .16s cubic-bezier(.2,1.3,.35,1),filter .16s ease-out,box-shadow .2s ease;
+    will-change:opacity,transform,filter;
+  }
+  .warm-tip.is-on .warm-tip__box{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+  .warm-tip.is-gliding .warm-tip__box{box-shadow:0 12px 18px -10px rgba(24,16,11,.68),0 4px 7px -5px rgba(24,16,11,.5),0 0 0 1px rgba(232,179,108,.72),0 0 18px -4px rgba(232,179,108,.42),inset 0 1px 0 rgba(255,243,224,.28)}
+  .warm-tip__text{font-size:11.5px;font-weight:650;letter-spacing:.08em;white-space:nowrap;line-height:1}
+  .warm-tip__kbd{
+    display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:22px;padding:0 5px;
+    border-radius:5px;font-size:10px;font-weight:650;letter-spacing:.02em;line-height:1;color:#e9d3b3;
+    background:linear-gradient(180deg,rgba(255,244,226,.12),rgba(255,244,226,.04));
+    box-shadow:inset 0 1px 0 rgba(255,244,226,.18),inset 0 -1px 0 rgba(0,0,0,.3),0 0 0 1px rgba(201,160,107,.26);
+    font-family:"SF Mono",ui-monospace,"Cascadia Mono","Roboto Mono",Menlo,monospace;
+  }
+  .warm-tip__arrow{
+    position:absolute;left:50%;bottom:-4px;width:9px;height:9px;margin-left:-4.5px;
+    background:#1e1814;transform:rotate(45deg);border-radius:2px;
+    box-shadow:1px 1px 0 rgba(201,160,107,.5);
+  }
+  @media (max-width:480px){
+    .stage{padding:18px}
+    .bar{gap:5px;padding:7px;border-radius:22px}
+    .tool{width:42px;height:42px}
+    .tool svg{width:19px;height:19px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .bar::after{animation:none;display:none}
+    .warm-tip__box,.tool{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bar" id="bar" role="toolbar" aria-label="文字排版工具">
+    <button class="tool" type="button" aria-label="粗体，快捷键 Command B" data-tip="粗体" data-kbd="⌘B">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.5h5.2a3.4 3.4 0 0 1 0 6.8H7.5zM7.5 12.3h5.8a3.7 3.7 0 0 1 0 7.4H7.5z"/></svg>
+    </button>
+    <button class="tool" type="button" aria-label="斜体，快捷键 Command I" data-tip="斜体" data-kbd="⌘I">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5h-3M12.5 5.5l-2 13M12.5 18.5h-3"/></svg>
+    </button>
+    <button class="tool" type="button" aria-label="下划线，快捷键 Command U" data-tip="下划线" data-kbd="⌘U">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v6.2a5 5 0 0 0 10 0V5M6 19.5h12"/></svg>
+    </button>
+    <button class="tool" type="button" aria-label="链接，快捷键 Command K" data-tip="链接" data-kbd="⌘K">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.4 13.6a4 4 0 0 0 5.6 0l2.3-2.3a4 4 0 0 0-5.6-5.6L11.6 6.7"/><path d="M13.6 10.4a4 4 0 0 0-5.6 0l-2.3 2.3a4 4 0 0 0 5.6 5.6l1.1-1.1"/></svg>
+    </button>
+    <button class="tool" type="button" aria-label="插入图片，快捷键 Command P" data-tip="插入图片" data-kbd="⌘P">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.8" y="5" width="16.4" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="M4.5 16.6l4.3-4 3.4 3 2.6-2.3 4.7 4.1"/></svg>
+    </button>
+    <button class="tool" type="button" aria-label="更多，快捷键 Command 斜杠" data-tip="更多" data-kbd="⌘/">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <div class="warm-tip" id="tip" role="tooltip" aria-hidden="true">
+      <div class="warm-tip__box" id="tipBox">
+        <span class="warm-tip__text" id="tipText">粗体</span>
+        <span class="warm-tip__kbd" id="tipKbd">⌘B</span>
+        <span class="warm-tip__arrow" aria-hidden="true"></span>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bar = document.getElementById('bar');
+  const tip = document.getElementById('tip');
+  const tipText = document.getElementById('tipText');
+  const tipKbd = document.getElementById('tipKbd');
+  const tools = Array.from(bar.querySelectorAll('.tool'));
+  const DELAY = 400, WARM = 300, TRAVEL = 320;
+  const TIP_W = 104;
+
+  let shown = false;         // tooltip 当前可见/正在显示
+  let lastIdx = -1;
+  let warmUntil = 0;
+  let hasShown = false;
+  let showTimer = 0, hideTimer = 0, touchTimer = 0;
+  let activeIdx = -1;        // 最后一次操作的按钮（暖色态）
+
+  // 水平滑行
+  let x = 0, xFrom = 0, xTo = 0, xStart = 0, xDur = TRAVEL;
+  let tilt = 0, tiltTo = 0;  // 很轻的侧倾
+  let raf = 0, lastFrame = 0;
+
+  function centerFor(btn){
+    const br = bar.getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
+    return r.left - br.left + r.width / 2;
+  }
+  function xFor(btn){ return centerFor(btn) - TIP_W / 2; }
+
+  function paint(){
+    tip.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0) rotate(' + tilt.toFixed(2) + 'deg)';
+  }
+
+  function frame(now){
+    raf = 0;
+    const dt = Math.min(0.032, Math.max(0.001, (now - lastFrame) / 1000));
+    lastFrame = now;
+    let moving = false;
+    if (REDUCED) { x = xTo; tilt = 0; }
+    else {
+      const t = Math.min(1, (now - xStart) / xDur);
+      const e = 1 - Math.pow(1 - t, 3);
+      x = xFrom + (xTo - xFrom) * e;
+      // 侧倾：滑行时朝向运动方向轻倾，结束前回正
+      const lean = Math.sin(Math.PI * Math.min(1, t * 1.35)) * tiltTo;
+      tilt = lean;
+      if (t < 1) moving = true;
+      else { x = xTo; tilt = 0; }
+    }
+    paint();
+    if (moving) raf = requestAnimationFrame(frame);
+    else {
+      tip.classList.remove('is-gliding');
+      if (REDUCED) paint();
+    }
+  }
+
+  function glideTo(btn, dir){
+    const nx = xFor(btn);
+    if (REDUCED) { x = nx; xTo = nx; tilt = 0; paint(); return; }
+    xFrom = x; xTo = nx; xStart = performance.now();
+    const dist = nx - x;
+    tiltTo = Math.max(-2.2, Math.min(2.2, -dist * 0.035));
+    tip.classList.add('is-gliding');
+    if (!raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); }
+  }
+
+  function setContent(btn){
+    tipText.textContent = btn.dataset.tip;
+    tipKbd.textContent = btn.dataset.kbd;
+    tip.setAttribute('aria-hidden', 'false');
+  }
+
+  function showTool(btn, warm){
+    clearTimeout(showTimer); showTimer = 0;
+    clearTimeout(hideTimer); hideTimer = 0;
+    const idx = tools.indexOf(btn);
+    const wasShown = shown;
+    const stillOn = tip.classList.contains('is-on');
+    setContent(btn);
+
+    if (!wasShown && !(warm && stillOn)) {
+      // 冷态出现：先在目标右侧 8px 处，随后滑到落点；盒子做 160ms 弹出（缩放/模糊/上移）
+      tip.classList.remove('is-on', 'is-gliding');
+      x = xFor(btn) + (REDUCED ? 0 : 8); xTo = xFor(btn); xFrom = x; xStart = performance.now();
+      tilt = 0; tiltTo = 0;
+      paint();
+      tip.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)';
+      tip.getBoundingClientRect();
+      tip.classList.add('is-on');
+      if (!REDUCED) {
+        tip.classList.add('is-gliding');
+        if (!raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); }
+      } else { x = xTo; paint(); }
+    } else if (lastIdx !== idx || !warm) {
+      // 已可见（含热窗口内淡出中）：内容即切、滑到新按钮，不重新做弹出
+      tip.classList.add('is-on');
+      glideTo(btn, 0);
+    }
+    shown = true; lastIdx = idx; hasShown = true;
+    activeIdx = idx;
+    tools.forEach((t, i) => t.classList.toggle('is-active', i === activeIdx));
+  }
+
+  function hideTool(immediate){
+    clearTimeout(showTimer); showTimer = 0;
+    clearTimeout(hideTimer);
+    if (!shown && !tip.classList.contains('is-on')) return;
+    tip.classList.remove('is-on', 'is-gliding');
+    tip.setAttribute('aria-hidden', 'true');
+    shown = false;
+    warmUntil = performance.now() + WARM;
+    if (immediate) { lastIdx = -1; }
+    // 淡出后清除侧倾高光
+    hideTimer = setTimeout(() => {
+      if (shown) return;
+      tip.classList.remove('is-on', 'is-gliding');
+      activeIdx = -1; tools.forEach(t => t.classList.remove('is-active'));
+    }, 160);
+  }
+
+  function scheduleShow(btn){
+    clearTimeout(showTimer);
+    const now = performance.now();
+    const warm = shown || tip.classList.contains('is-on') || (hasShown && now < warmUntil);
+    if (warm) { showTool(btn, true); return; }
+    showTimer = setTimeout(() => { showTool(btn, false); }, DELAY);
+  }
+
+  // 鼠标悬停
+  tools.forEach((btn, i) => {
+    btn.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') scheduleShow(btn);
+    });
+    btn.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') {
+        // 在栏内移向兄弟按钮：先取消待显示，若仍热则兄弟的 enter 会立即接上
+        if (!bar.contains(e.relatedTarget)) {
+          clearTimeout(showTimer); showTimer = 0;
+        } else if (shown && lastIdx === i) {
+          // 移入空隙但没有兄弟 enter：保持一下，若 120ms 没进兄弟则收起
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(() => { if (lastIdx === i && !bar.matches(':hover')) hideTool(); }, 120);
+        }
+      }
+    });
+    btn.addEventListener('pointerdown', (e) => {
+      btn.classList.add('is-down');
+      if (e.pointerType !== 'mouse') {
+        // 触摸：直接立即显示，2 秒后自动收起
+        clearTimeout(touchTimer);
+        showTool(btn, false);
+        touchTimer = setTimeout(() => hideTool(), 2200);
+      }
+    });
+    const up = () => btn.classList.remove('is-down');
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('pointerleave', up);
+
+    // 键盘聚焦
+    btn.addEventListener('focus', () => {
+      const now = performance.now();
+      if (btn.matches(':focus-visible')) showTool(btn, shown || tip.classList.contains('is-on') || (hasShown && now < warmUntil));
+    });
+    btn.addEventListener('blur', () => {
+      if (!bar.matches(':hover')) hideTool();
+    });
+
+    btn.addEventListener('click', () => {
+      // 无持久功能，只做一次轻触确认（避免出现没用的白色气泡/浮层）
+      btn.classList.add('is-active');
+    });
+  });
+
+  // 鼠标离开整个工具条 / 进入空隙时收起
+  bar.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') hideTool();
+  });
+  bar.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const hit = e.target.closest('.tool');
+    if (!hit && shown) hideTool();
+  });
+
+  // 初始什么都不显示：静置只保留材质与缓慢高光
+  tip.style.transform = 'translate3d(0,0,0)';
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>滑动确认 · Slide Commit（原创变体）</title>
+<!--
+  原创变体：Slide Commit（滑动确认）
+  仅参考公开演示的交互机制：280×56 轨道里 272×48 胶囊把手用 clip-path 从 48px 向右展开，
+  内部内容同步 1:1 位移，文字随进度淡出；未拉满松手约 300ms 弹回并带一次挤压；
+  拉满松手 → 处理中约 1.0s → 失败（红底+叉+轻抖复位，重试可成功）或成功（绿底+✓+内容滑回居中+轻弹，
+  停 1.6s 自动复位）。材质、文案、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --ivory:#f8f0e2;
+    --brass:#c89e68;
+    --brass-hot:#f0c78c;
+    --ok:#5f9d73;
+    --ok-deep:#3f7c55;
+    --no:#bf574b;
+    --no-deep:#9a3a31;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .sc-shell{width:min(280px,calc(100vw - 36px));height:56px;position:relative}
+  .sc{
+    position:relative;width:100%;height:56px;border-radius:28px;overflow:hidden;
+    background:
+      radial-gradient(120% 160% at 18% 0%,rgba(255,238,212,.10),transparent 52%),
+      linear-gradient(180deg,#352c26 0%,#241d18 56%,#1a1411 100%);
+    box-shadow:
+      0 20px 28px -20px rgba(40,27,17,.66),
+      0 8px 12px -10px rgba(40,27,17,.44),
+      0 0 0 1px rgba(201,160,107,.46),
+      inset 0 1px 0 rgba(255,243,224,.18),
+      inset 0 3px 9px rgba(0,0,0,.5);
+    user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+    will-change:transform;
+  }
+  .sc__label{
+    position:absolute;left:48px;right:48px;top:0;height:100%;display:flex;align-items:center;justify-content:center;
+    font-size:13.5px;font-weight:600;letter-spacing:.14em;color:rgba(246,238,223,.8);
+    pointer-events:none;white-space:nowrap;will-change:opacity;
+  }
+  .sc__chev{
+    position:absolute;right:17px;top:50%;width:22px;height:18px;margin-top:-9px;pointer-events:none;
+    color:var(--brass);opacity:.45;will-change:opacity;
+  }
+  .sc__chev svg{display:block;width:22px;height:18px}
+  .sc__cap{
+    position:absolute;left:4px;top:4px;width:272px;height:48px;border-radius:24px;z-index:2;
+    cursor:grab;outline:none;touch-action:none;overflow:hidden;
+    background:
+      radial-gradient(110% 130% at 26% 10%,#fffdf8 0%,rgba(255,253,248,0) 56%),
+      linear-gradient(180deg,#fffaf0 0%,#f5ead7 58%,#e6d5bc 100%);
+    box-shadow:
+      0 8px 12px -8px rgba(30,20,12,.6),
+      0 2px 4px -2px rgba(30,20,12,.34),
+      0 0 0 1px rgba(160,124,82,.36),
+      inset 0 1px 0 rgba(255,255,255,.98),
+      inset 0 -2px 3px rgba(146,106,66,.18);
+    clip-path:inset(0 224px 0 0 round 24px);
+    will-change:clip-path,transform;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .sc__cap::before{
+    content:"";position:absolute;inset:0;border-radius:24px;pointer-events:none;
+    background:linear-gradient(180deg,#69a77e 0%,var(--ok) 52%,var(--ok-deep) 100%);
+    opacity:0;transition:opacity 220ms ease;
+  }
+  .sc.is-done .sc__cap::before{opacity:1}
+  .sc.is-failed .sc__cap::before{background:linear-gradient(180deg,#c86356 0%,var(--no) 50%,var(--no-deep) 100%);opacity:1}
+  .sc__cap:focus-visible{box-shadow:0 0 0 3px var(--host-bg),0 0 0 5px rgba(200,158,104,.98),0 8px 12px -8px rgba(30,20,12,.6)}
+  .sc.is-drag .sc__cap{cursor:grabbing}
+  .sc__content{
+    position:absolute;left:0;top:0;width:272px;height:48px;z-index:1;
+    transform:translate3d(-112px,0,0);will-change:transform;
+  }
+  .sc__grip{
+    position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;
+    display:grid;place-items:center;color:var(--ink);
+    background:
+      radial-gradient(110% 120% at 32% 16%,#fffefb 0%,rgba(255,254,251,0) 58%),
+      linear-gradient(180deg,#fffbf3 0%,#f1e4cf 62%,#e2cfb4 100%);
+    box-shadow:
+      0 4px 7px -3px rgba(60,40,22,.34),
+      0 0 0 1px rgba(160,124,82,.34),
+      inset 0 1px 0 rgba(255,255,255,.98);
+    transition:opacity 140ms linear;
+    will-change:opacity;
+  }
+  .sc__grip svg{display:block;width:18px;height:18px}
+  .sc__spin{
+    position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;
+    color:#6b5847;opacity:0;transition:opacity 180ms ease;pointer-events:none;
+  }
+  .sc__spin svg{display:block;width:22px;height:22px;animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .sc.is-pending .sc__spin{opacity:1}
+  .sc__done{
+    position:absolute;left:0;top:0;width:272px;height:48px;display:flex;align-items:center;justify-content:center;gap:7px;
+    color:var(--ivory);font-size:13.5px;font-weight:700;letter-spacing:.12em;white-space:nowrap;
+    opacity:0;transform:scale(.96);transform-origin:center;
+    transition:opacity 200ms ease,transform 240ms cubic-bezier(.23,1,.32,1);
+    pointer-events:none;
+  }
+  .sc__done svg{display:block;width:17px;height:17px}
+  .sc__done .ic-cross{display:none}
+  .sc.is-failed .sc__done .ic-check{display:none}
+  .sc.is-failed .sc__done .ic-cross{display:block}
+  .sc.is-done .sc__done,.sc.is-failed .sc__done{opacity:1;transform:none}
+  .sc.is-pending .sc__grip,.sc.is-done .sc__grip,.sc.is-failed .sc__grip{opacity:0}
+  .sc.is-pending .sc__spin + .sc__done{opacity:0}
+  /* 松手回位 / 复位用过渡（只在 snap 类存在时启用） */
+  .sc.snap .sc__cap{transition:clip-path 300ms cubic-bezier(.22,.86,.28,1)}
+  .sc.snap .sc__content{transition:transform 300ms cubic-bezier(.22,.86,.28,1)}
+  .sc.snap .sc__grip{transition:opacity 180ms ease}
+  /* 成功落地：内容带一点过冲滑回中心 */
+  .sc.landing .sc__content{transition:transform 380ms cubic-bezier(.18,1.18,.3,1)}
+  .sc.landing .sc__grip{transition:opacity 120ms linear}
+  .sc.failing .sc__content{transition:transform 260ms cubic-bezier(.22,.86,.28,1)}
+  .sc__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media (max-width:420px){.sc-shell{width:min(272px,calc(100vw - 32px))}}
+  @media (prefers-reduced-motion:reduce){
+    .sc__spin svg{animation-duration:3s}
+    .sc.snap .sc__cap,.sc.snap .sc__content,.sc.landing .sc__content,.sc__done,.sc__cap::before{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="sc-shell" id="shell">
+    <div class="sc" id="sc" data-phase="idle">
+      <span class="sc__label" id="label" aria-hidden="true">滑动确认</span>
+      <span class="sc__chev" id="chev" aria-hidden="true">
+        <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 4l6 6-6 6"/><path d="M14 4l6 6-6 6"/>
+        </svg>
+      </span>
+      <div class="sc__cap" id="cap" role="slider" tabindex="0" aria-label="滑动确认付款" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0%">
+        <div class="sc__content" id="content" aria-hidden="true">
+          <span class="sc__grip" id="grip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="M12.5 6l6 6-6 6"/></svg>
+          </span>
+          <span class="sc__spin" id="spin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3.2a8.8 8.8 0 1 0 8.8 8.8" opacity=".95"/><path d="M12 3.2a8.8 8.8 0 0 1 8.8 8.8" opacity=".25"/></svg>
+          </span>
+          <span class="sc__done">
+            <svg class="ic-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.6l4.2 4.2L19 6.8"/></svg>
+            <svg class="ic-cross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+            <span id="doneTxt">已支付</span>
+          </span>
+        </div>
+      </div>
+      <span class="sc__sr" id="sr" aria-live="polite"></span>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const TRAVEL = 224, W = 272;
+  const shell = document.getElementById('shell');
+  const sc = document.getElementById('sc');
+  const cap = document.getElementById('cap');
+  const content = document.getElementById('content');
+  const grip = document.getElementById('grip');
+  const label = document.getElementById('label');
+  const chev = document.getElementById('chev');
+  const doneTxt = document.getElementById('doneTxt');
+  const sr = document.getElementById('sr');
+
+  let p = 0;                 // 0..1
+  let phase = 'idle';        // idle | pending | failed | done | reset
+  let failNext = true;       // 第一次拉满演示失败，重试成功
+  let active = false, moved = false, pointerId = -1, sx = 0, startP = 0;
+  let snapTimer = 0, flowTimer = 0, doneTimer = 0, resetTimer = 0;
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function apply(v) {
+    p = clamp(v, 0, 1);
+    const right = TRAVEL * (1 - p);
+    cap.style.clipPath = 'inset(0 ' + right.toFixed(2) + 'px 0 0 round 24px)';
+    content.style.transform = 'translate3d(' + (-112 + p * TRAVEL).toFixed(2) + 'px,0,0)';
+    label.style.opacity = clamp(1 - p * 1.82, 0, 1).toFixed(3);
+    chev.style.opacity = (0.45 * clamp(1 - p * 2.1, 0, 1)).toFixed(3);
+    // 箭头接近终点淡出，避免白色胶囊上露出半截箭头
+    grip.style.opacity = (1 - clamp((p - 0.62) / 0.36, 0, 1)).toFixed(3);
+    cap.setAttribute('aria-valuenow', Math.round(p * 100) + '');
+    cap.setAttribute('aria-valuetext', Math.round(p * 100) + '%');
+  }
+
+  function clearTimers() {
+    clearTimeout(snapTimer); clearTimeout(flowTimer); clearTimeout(doneTimer); clearTimeout(resetTimer);
+  }
+  function pressBounce() {
+    // 回位时胶囊一次轻微挤压（只在 cap 内层）
+    try {
+      cap.animate([
+        { transform: 'scale(1)' },
+        { transform: 'scale(.972,1.04)', offset: .32 },
+        { transform: 'scale(1)' }
+      ], { duration: 280, easing: 'cubic-bezier(.25,.8,.3,1)' });
+    } catch (e) {}
+  }
+  function snapBack(silent) {
+    sc.classList.remove('is-drag', 'landing');
+    sc.classList.add('snap');
+    apply(0);
+    pressBounce();
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      sc.classList.remove('snap');
+      if (phase === 'idle') apply(0);
+    }, 320);
+    if (!silent) { phase = 'idle'; sr.textContent = '已取消'; }
+  }
+
+  function startPending() {
+    if (phase !== 'idle') return;
+    phase = 'pending';
+    sc.classList.remove('is-drag', 'snap', 'landing');
+    apply(1);
+    sc.classList.add('is-pending');
+    sc.dataset.phase = 'pending';
+    cap.setAttribute('aria-disabled', 'true');
+    sr.textContent = '处理中，请稍候';
+    clearTimers();
+    flowTimer = setTimeout(() => {
+      if (failNext) failNow();
+      else succeedNow();
+    }, 1000);
+  }
+
+  function failNow() {
+    phase = 'failed';
+    sc.classList.remove('is-pending');
+    sc.classList.add('is-failed');
+    sc.dataset.phase = 'failed';
+    doneTxt.textContent = '支付失败';
+    // 内容滑回中心显示结果（短过渡）
+    sc.classList.add('failing');
+    content.style.transform = 'translate3d(0,0,0)';
+    sr.textContent = '支付失败，请重试';
+    // 轨道一次很轻的横向抖动（外框不动）
+    try {
+      sc.animate([
+        { transform: 'translateX(0)' }, { transform: 'translateX(-3px)' },
+        { transform: 'translateX(3px)' }, { transform: 'translateX(-2px)' },
+        { transform: 'translateX(2px)' }, { transform: 'translateX(0)' }
+      ], { duration: 260, easing: 'ease-in-out' });
+    } catch (e) {}
+    failNext = false;
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => resetAll(false), 560);
+  }
+
+  function succeedNow() {
+    phase = 'done';
+    sc.classList.remove('is-pending');
+    sc.classList.add('is-done');
+    sc.dataset.phase = 'done';
+    doneTxt.textContent = '已支付';
+    sc.classList.add('landing');
+    // 内容从右端滑回胶囊中心（带一点过冲）
+    content.style.transform = 'translate3d(0,0,0)';
+    try {
+      sc.animate([
+        { transform: 'scale(.974)' },
+        { transform: 'scale(1.006)', offset: .55 },
+        { transform: 'scale(1)' }
+      ], { duration: 420, easing: 'cubic-bezier(.25,.8,.3,1)' });
+    } catch (e) {}
+    sr.textContent = '支付成功，已支付';
+    clearTimeout(doneTimer);
+    doneTimer = setTimeout(() => {
+      sc.classList.remove('landing');
+      resetAll(true);
+    }, 1600);
+  }
+
+  function resetAll(nextFails) {
+    if (phase === 'reset' || phase === 'idle') return;
+    phase = 'reset';
+    clearTimers();
+    sc.classList.remove('is-done', 'is-failed', 'is-pending', 'landing', 'failing');
+    sc.classList.add('snap');
+    cap.removeAttribute('aria-disabled');
+    apply(0);
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      sc.classList.remove('snap');
+      content.style.transition = '';
+      sc.dataset.phase = 'idle';
+      phase = 'idle';
+      failNext = !!nextFails;
+      sr.textContent = '可以再次滑动确认';
+    }, 330);
+  }
+
+  function onDown(e) {
+    if (phase !== 'idle') return;
+    if (e.button !== undefined && e.button !== 0) return;
+    clearTimeout(snapTimer);
+    sc.classList.remove('snap', 'is-drag', 'landing');
+    active = true; moved = false; pointerId = e.pointerId;
+    sx = e.clientX; startP = p;
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+  function onMove(e) {
+    if (!active || e.pointerId !== pointerId) return;
+    const dx = e.clientX - sx;
+    if (!moved && Math.abs(dx) > 4) {
+      moved = true;
+      sc.classList.add('is-drag');
+      try { cap.setPointerCapture(pointerId); } catch (err) {}
+    }
+    if (!moved) return;
+    if (e.cancelable) e.preventDefault();
+    apply(startP + dx / TRAVEL);
+  }
+  function onUp(e) {
+    if (!active || (e && e.pointerId !== pointerId)) return;
+    active = false;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    try { cap.releasePointerCapture(pointerId); } catch (err) {}
+    sc.classList.remove('is-drag');
+    if (!moved) { apply(p); return; }
+    if (p >= 0.995) { startPending(); }
+    else { phase = 'idle'; snapBack(true); }
+  }
+
+  cap.addEventListener('pointerdown', onDown);
+  cap.addEventListener('keydown', e => {
+    if (phase !== 'idle') { if (e.key === 'Tab') return; e.preventDefault(); return; }
+    const k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowUp') {
+      e.preventDefault(); clearTimeout(snapTimer); sc.classList.remove('snap'); apply(p + 0.06);
+    } else if (k === 'ArrowLeft' || k === 'ArrowDown') {
+      e.preventDefault(); clearTimeout(snapTimer); sc.classList.remove('snap'); apply(p - 0.06);
+    } else if (k === 'End') {
+      e.preventDefault(); clearTimeout(snapTimer); sc.classList.remove('snap'); apply(1); startPending();
+    } else if (k === 'Home' || k === 'Escape') {
+      e.preventDefault(); phase = 'idle'; snapBack(true);
+    } else if (k === 'Enter' || k === ' ') {
+      e.preventDefault();
+      if (p >= 0.995) startPending(); else if (p > 0) { phase = 'idle'; snapBack(true); }
+    }
+  });
+
+  apply(0);
+})();
+</script>
+</body>
+</html>

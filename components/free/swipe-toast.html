@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>下滑归档 · Swipe Toast（原创变体）</title>
+<!--
+  原创变体：Swipe Toast（下滑归档提示）
+  仅参考公开演示的交互机制：提示条自动出现，底部熔丝 4 秒烧完自动下滑消失，
+  悬停暂停；向下拖动约 3px 后 1:1 跟手，慢拖过 40px 或快速轻扫松手即下滑关闭，
+  不到阈值松手弹回原位；点「撤销」立即收回并提示已撤销。
+  配色、图标、文案、材质与全部代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --brass:#c89e68;
+    --amber:#e8b36c;
+    --cream:#faf2e6;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg);
+  }
+  .deck{
+    position:relative;width:min(356px,92vw);height:126px;
+  }
+  /* 顶部触发按钮：珍珠白按键盘 */
+  .show{
+    position:absolute;left:50%;top:0;transform:translateX(-50%);
+    display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px 0 12px;
+    border:0;border-radius:18px;cursor:pointer;outline:none;
+    font:inherit;font-size:12px;font-weight:650;letter-spacing:.07em;color:#43342a;
+    background:
+      radial-gradient(100% 130% at 24% 0%,rgba(255,255,255,.95),transparent 60%),
+      linear-gradient(180deg,#fdf8ef 0%,#f3e7d5 58%,#e7d5be 100%);
+    box-shadow:
+      0 10px 16px -10px rgba(70,50,34,.50),
+      0 4px 7px -4px rgba(70,50,34,.30),
+      inset 0 1px 0 rgba(255,255,255,.96),
+      inset 0 -1px 0 rgba(154,116,81,.26),
+      0 0 0 1px rgba(160,125,88,.32);
+    transition:transform .16s cubic-bezier(.23,1,.32,1),box-shadow .16s ease;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  }
+  .show svg{width:15px;height:15px;display:block}
+  .show::after{
+    content:"";position:absolute;inset:3px 8px auto 8px;height:42%;border-radius:14px;
+    background:linear-gradient(180deg,rgba(255,255,255,.6),transparent);pointer-events:none;
+  }
+  .show:hover{transform:translateX(-50%) translateY(-1px)}
+  .show:active,.show.is-pressing{transform:translateX(-50%) scale(.965);box-shadow:0 5px 9px -8px rgba(70,50,34,.46),inset 0 1px 0 rgba(255,255,255,.8),0 0 0 1px rgba(160,125,88,.34)}
+  .show:focus-visible{outline:2px solid rgba(168,118,63,.92);outline-offset:3px}
+  /* 提示条 */
+  .toast{
+    position:absolute;left:0;right:0;top:58px;height:68px;
+    will-change:transform,opacity;touch-action:none;cursor:grab;z-index:2;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .toast.is-dragging{cursor:grabbing}
+  .toast.is-out{visibility:hidden;pointer-events:none}
+  .card{
+    position:relative;width:100%;height:100%;border-radius:14px;overflow:hidden;
+    display:flex;align-items:center;gap:11px;padding:0 12px 4px 14px;
+    background:
+      radial-gradient(120% 150% at 14% 0%,rgba(255,237,208,.14),transparent 46%),
+      linear-gradient(180deg,#37302a 0%,#26201c 52%,#1a1512 100%);
+    box-shadow:
+      0 22px 32px -20px rgba(44,30,20,.62),
+      0 9px 14px -9px rgba(44,30,20,.44),
+      0 0 0 1px rgba(201,160,107,.42),
+      inset 0 1px 0 rgba(255,243,224,.20),
+      inset 0 -1px 0 rgba(0,0,0,.44);
+    user-select:none;-webkit-user-select:none;
+    transform-origin:50% 50%;
+  }
+  .card::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(100deg,transparent 30%,rgba(255,244,226,.08) 48%,transparent 62%);
+    background-size:230% 100%;background-position:120% 0;
+  }
+  .toast.is-bump .card{animation:cardBump .42s cubic-bezier(.22,1,.36,1)}
+  @keyframes cardBump{0%{transform:scale(1)}35%{transform:scale(1.018,.982)}100%{transform:scale(1)}}
+  .badge{
+    flex:0 0 36px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+    background:
+      radial-gradient(circle at 32% 24%,#c7ebd5,#86c09f 68%,#6eab8a);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -2px 3px rgba(40,85,62,.32),0 4px 8px -4px rgba(0,0,0,.6);
+  }
+  .badge svg{width:18px;height:18px;display:block}
+  .copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .copy__title{font-size:13px;font-weight:650;letter-spacing:.03em;color:#f8efe1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .copy__sub{font-size:11px;letter-spacing:.02em;color:#b7a48e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .undo{
+    position:relative;flex:0 0 auto;height:30px;padding:0 13px;border:0;border-radius:15px;cursor:pointer;
+    font:inherit;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#3d2e24;
+    background:
+      radial-gradient(100% 130% at 26% 0%,rgba(255,255,255,.98),transparent 62%),
+      linear-gradient(180deg,#fdf8ef 0%,#f1e4d0 58%,#e5d2ba 100%);
+    box-shadow:
+      0 5px 8px -6px rgba(0,0,0,.62),
+      inset 0 1px 0 rgba(255,255,255,.96),
+      inset 0 -1px 0 rgba(154,116,81,.28),
+      0 0 0 1px rgba(160,125,88,.34);
+    transition:transform .15s cubic-bezier(.23,1,.32,1),box-shadow .15s ease;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  }
+  .undo:hover{transform:translateY(-1px)}
+  .undo:active{transform:scale(.94)}
+  .undo:focus-visible{outline:2px solid #e8b36c;outline-offset:2px}
+  /* 底部熔丝进度 */
+  .fuse-line{
+    position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(232,179,108,.16);
+    pointer-events:none;
+  }
+  .fuse-line i{
+    display:block;height:100%;width:100%;transform-origin:0 50%;
+    background:linear-gradient(90deg,#d59a52,#f2c988 55%,#ffe5bf);
+    box-shadow:0 0 8px rgba(242,201,136,.62);
+    will-change:transform;
+  }
+  .grip{
+    position:absolute;left:50%;bottom:6px;width:28px;height:3px;margin-left:-14px;border-radius:2px;
+    background:rgba(246,228,202,.28);pointer-events:none;
+  }
+  @media (max-width:480px){
+    .stage{padding:18px}
+    .deck{height:126px}
+    .card{padding-left:12px;padding-right:10px;gap:9px}
+    .copy__title{font-size:12.5px}
+    .copy__sub{font-size:10.5px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .toast.is-bump .card{animation:none}
+    .show,.undo{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="deck">
+    <button class="show" id="show" type="button" aria-label="归档一条文件">
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M3 6.2 5 3.5h10l2 2.7v8.3a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5V6.2Z" stroke="#8a6239" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M3.2 6.6h13.6M7.2 10.3h5.6" stroke="#5d4330" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      归档一条
+    </button>
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <div class="card" id="card">
+        <span class="badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M7.4 12.4l3.1 3.1 6.1-6.8" stroke="#1f4935" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="copy">
+          <span class="copy__title">已归档到「旧稿」</span>
+          <span class="copy__sub">四秒内可撤销，或向下滑走</span>
+        </span>
+        <button class="undo" id="undo" type="button" aria-label="撤销归档">撤销</button>
+        <span class="fuse-line" aria-hidden="true"><i id="fuseBar"></i></span>
+        <span class="grip" aria-hidden="true"></span>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DURATION = 4000;
+  const THRESHOLD = 40;
+  const FLICK_V = 0.5; // px/ms
+  const deck = document.querySelector('.deck');
+  const toast = document.getElementById('toast');
+  const card = document.getElementById('card');
+  const showBtn = document.getElementById('show');
+  const undoBtn = document.getElementById('undo');
+  const fuseBar = document.getElementById('fuseBar');
+
+  let open = false;
+  let visible = false;
+  let y = 56;               // 当前纵向位移
+  let vy = 0;               // 速度 px/s
+  let targetY = 0;
+  let closing = false;
+  let closeDir = 'down';
+  let dragging = false;
+  let pointerId = null;
+  let startY = 0, startTime = 0, lastY = 0, lastTime = 0, dragV = 0;
+  let remaining = DURATION;
+  let hover = false;
+  let lastT = 0;
+  let seq = 0;
+  let raf = 0;
+
+  const W = REDUCED ? 0 : 19, K = W * W, C = 2 * 1 * W; // 临界阻尼：位置只进不退，零抖动
+
+  function paintFuse(){
+    const r = Math.max(0, Math.min(DURATION, remaining)) / DURATION;
+    fuseBar.style.transform = 'scaleX(' + r.toFixed(4) + ')';
+  }
+
+  function applyY(){
+    toast.style.transform = 'translate3d(0,' + y.toFixed(2) + 'px,0)';
+    const op = closing
+      ? (closeDir === 'up' ? Math.max(0, Math.min(1, 1 + y / 42)) : Math.max(0, Math.min(1, 1 - (y - 44) / 78)))
+      : 1;
+    toast.style.opacity = String(op);
+  }
+
+  function wake(){
+    if (raf) return;
+    lastT = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function tick(now){
+    raf = 0;
+    const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
+    lastT = now;
+    let moving = false;
+
+    // 倒计时只在打开、未悬停、未拖动、未关闭时走
+    if (open && !closing && !dragging && !hover && !REDUCED) {
+      remaining -= dt * 1000;
+      if (remaining <= 0) {
+        remaining = 0; paintFuse(); close('down');
+      } else {
+        paintFuse(); moving = true;
+      }
+    }
+
+    if (!dragging) {
+      if (REDUCED) { y = targetY; vy = 0; }
+      else {
+        if (Math.abs(y - targetY) > 0.02 || Math.abs(vy) > 1.5) {
+          const steps = Math.max(1, Math.ceil(dt / (1 / 180)));
+          const h = dt / steps;
+          for (let i = 0; i < steps; i++) {
+            const a = -K * (y - targetY) - C * vy;
+            vy += a * h; y += vy * h;
+          }
+          if (Math.abs(y - targetY) < 0.04 && Math.abs(vy) < 2) { y = targetY; vy = 0; }
+          else moving = true;
+        }
+        applyY();
+      }
+      const arrived = closeDir === 'up' ? y <= targetY + 0.6 : y >= targetY - 0.6;
+      if (closing && arrived) {
+        // 完全滑出：隐藏并复位
+        closing = false; open = false; visible = false;
+        toast.classList.add('is-out');
+        toast.style.opacity = '0';
+        y = 56; targetY = 0; vy = 0; toast.style.transform = 'translate3d(0,56px,0)';
+        deck.classList.remove('is-closing');
+        return;
+      }
+      if (open && !moving && !closing) return;
+    }
+
+    if (moving) raf = requestAnimationFrame(tick);
+  }
+
+  function show(fresh){
+    deck.classList.remove('is-closing');
+    toast.classList.remove('is-out');
+    if (!open || closedResetNeeded()) {
+      remaining = DURATION;
+      paintFuse();
+    }
+    if (fresh) { remaining = DURATION; paintFuse(); }
+    closing = false;
+    const wasOpen = open;
+    open = true; visible = true;
+    if (!wasOpen) {
+      y = REDUCED ? 0 : 56; vy = 0; targetY = 0;
+      applyY();
+      if (REDUCED) { y = 0; applyY(); return; }
+      wake();
+    } else {
+      // 已打开时再点触发：轻弹一下 + 重置熔丝
+      toast.classList.remove('is-bump'); void toast.offsetWidth; toast.classList.add('is-bump');
+      if (!raf) wake();
+    }
+  }
+
+  // 关闭后剩余时间已被清零，下次 show 需重置
+  function closedResetNeeded(){ return remaining <= 0; }
+
+  function close(dir){
+    if (!open || closing) return;
+    closing = true;
+    open = false;
+    deck.classList.add('is-closing');
+    closeDir = dir === 'up' ? 'up' : 'down';
+    if (dir === 'up') { targetY = -46; }
+    else { targetY = 148; }
+    if (REDUCED) {
+      closing = false; visible = false;
+      deck.classList.remove('is-closing');
+      toast.classList.add('is-out'); toast.style.opacity = '0';
+      y = 56; targetY = 0; vy = 0; applyY();
+      return;
+    }
+    if (dragging) return; // 拖动中由松手逻辑继续驱动
+    wake();
+  }
+
+  // 触发按钮
+  showBtn.addEventListener('pointerdown', () => showBtn.classList.add('is-pressing'));
+  showBtn.addEventListener('pointerup', () => showBtn.classList.remove('is-pressing'));
+  showBtn.addEventListener('pointercancel', () => showBtn.classList.remove('is-pressing'));
+  showBtn.addEventListener('pointerleave', () => showBtn.classList.remove('is-pressing'));
+  showBtn.addEventListener('click', () => {
+    const wasOpen = open && !closing;
+    remaining = DURATION; paintFuse();
+    if (!wasOpen) show(true);
+    else {
+      toast.classList.remove('is-bump'); void toast.offsetWidth; toast.classList.add('is-bump');
+      if (!raf) wake();
+    }
+  });
+
+  // 悬停暂停（仅鼠标）
+  card.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse' && !dragging) { hover = true; if (!raf && open && !closing && !REDUCED) wake(); }
+  });
+  card.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') { hover = false; if (!raf && open && !closing && !REDUCED) wake(); }
+  });
+
+  // 撤销：向上收回并改写提示
+  undoBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  undoBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!open || closing) return;
+    close('up');
+  });
+
+  // 向下拖动
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.undo')) return;
+    if (!open || closing || (e.button !== undefined && e.button !== 0)) return;
+    dragging = true; pointerId = e.pointerId;
+    startY = lastY = e.clientY; startTime = lastTime = performance.now();
+    dragV = 0; vy = 0;
+    toast.classList.add('is-dragging'); deck.classList.add('is-dragging');
+    try { card.setPointerCapture(pointerId); } catch(_) {}
+    if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
+  });
+
+  card.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    const dy = e.clientY - startY;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastTime);
+    const v = (e.clientY - lastY) / dt;
+    dragV = dragV * 0.68 + v * 0.32;
+    lastY = e.clientY; lastTime = now;
+
+    // 3px 死区后 1:1 跟手；向上拖只给很轻的橡皮筋阻尼
+    if (dy >= 0) y = Math.max(0, dy - 3);
+    else y = dy * 0.14;
+    applyY();
+  });
+
+  function endDrag(e){
+    if (!dragging || (e && e.pointerId !== undefined && e.pointerId !== pointerId)) return;
+    dragging = false; pointerId = null;
+    toast.classList.remove('is-dragging'); deck.classList.remove('is-dragging');
+    if (e && e.pointerId !== undefined) { try { card.releasePointerCapture(e.pointerId); } catch(_) {} }
+    if (!open && closing) { wake(); return; }
+    if (!open) return;
+
+    const fast = dragV > FLICK_V;
+    const past = y >= THRESHOLD;
+    if (past || (fast && y > 6)) {
+      close('down');
+      vy = Math.min(1600, dragV * 1000);
+    } else {
+      targetY = 0; vy = Math.min(600, dragV * 800);
+      if (REDUCED) { y = 0; applyY(); }
+      else wake();
+    }
+  }
+  card.addEventListener('pointerup', endDrag);
+  card.addEventListener('pointercancel', endDrag);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && open && !closing && !dragging && !hover && !raf && !REDUCED) {
+      lastT = performance.now(); raf = requestAnimationFrame(tick);
+    }
+  });
+
+  // 初始即展示一条（自动四秒倒计时）
+  remaining = DURATION; paintFuse();
+
+  if (REDUCED) { open = true; visible = true; y = 0; targetY = 0; applyY(); }
+  else {
+    // 首帧进入：下一帧启动弹簧，从下方滑入
+    open = true; visible = true; y = 56; targetY = 0; applyY();
+    requestAnimationFrame(() => { lastT = performance.now(); raf = requestAnimationFrame(tick); });
+  }
+})();
+</script>
+</body>
+</html>

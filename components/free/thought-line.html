@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>思考过程 · Thought Line（原创扁平变体）</title>
+<!--
+  原创变体：思考步骤行（Thought Line）
+  只参考公开演示的交互机制：4 条步骤约每 0.9 秒逐条进入（0.25 / 1.1 / 2.0 / 2.9s），
+  约 4.1 秒完成，文案交叉 350ms、步骤区折叠约 350ms，停 2 秒后清零重来（整轮约 6.1s）；
+  头行可点按展开/收起。文案、图标、配色与代码从零原创，表面扁平轻薄。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --ink:#f6efe4;
+    --copper:#d3a573;
+    --sage:#86b892;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .tl{
+    position:relative;width:228px;max-width:calc(100vw - 32px);padding:12px 14px;
+    background:var(--surface);border:1px solid rgba(246,239,228,.10);border-radius:16px;
+    box-shadow:0 12px 24px -20px rgba(40,28,18,.5);
+    color:var(--ink);overflow:hidden;isolation:isolate;
+  }
+  .tl::after{
+    content:"";position:absolute;inset:0;border-radius:16px;pointer-events:none;z-index:2;
+    background:linear-gradient(108deg,transparent 40%,rgba(255,246,230,.05) 50%,transparent 60%);
+    background-size:240% 100%;background-position:130% 0;
+    animation:tlSheen 9s ease-in-out infinite;
+  }
+  @keyframes tlSheen{0%,30%{background-position:130% 0}70%,100%{background-position:-55% 0}}
+  .tl__head{
+    position:relative;z-index:3;width:100%;height:24px;margin:0;padding:0 2px;border:0;border-radius:8px;
+    background:transparent;color:inherit;font:inherit;cursor:pointer;display:flex;align-items:center;gap:7px;
+    text-align:left;-webkit-tap-highlight-color:transparent;
+    transition:background-color .16s ease,transform .14s cubic-bezier(.22,1,.36,1),opacity .35s ease;
+  }
+  .tl__head:hover{background:rgba(246,239,228,.05)}
+  .tl__head:active{transform:scale(.985)}
+  .tl__head:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+  .tl.is-done .tl__head{opacity:.88}
+  .tl__star{flex:0 0 18px;width:18px;height:18px;color:var(--copper);display:grid;place-items:center;animation:tlStar 2.6s ease-in-out infinite}
+  .tl__star svg{display:block;width:17px;height:17px}
+  @keyframes tlStar{0%,100%{opacity:.62;transform:scale(.94) rotate(-4deg)}50%{opacity:1;transform:scale(1) rotate(5deg)}}
+  .tl__labels{position:relative;height:20px;flex:0 0 62px;display:block}
+  .tl__label{
+    position:absolute;left:0;top:50%;transform:translateY(-50%) translateY(2px);
+    font-size:14px;font-weight:600;letter-spacing:.01em;line-height:20px;white-space:nowrap;
+    opacity:0;transition:opacity .35s ease,transform .35s ease;
+  }
+  .tl__label.is-on{opacity:1;transform:translateY(-50%)}
+  .tl__timer{
+    flex:0 0 auto;min-width:42px;height:20px;padding:0 6px;border-radius:6px;background:rgba(246,239,228,.07);
+    display:grid;place-items:center;
+    font-size:12px;font-weight:600;line-height:20px;color:rgba(246,239,228,.82);
+    font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+  }
+  .tl__chev{flex:0 0 14px;width:14px;height:14px;margin-left:auto;color:rgba(246,239,228,.6);display:grid;place-items:center;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+  .tl__chev svg{display:block;width:14px;height:14px}
+  .tl.is-folded .tl__chev{transform:rotate(180deg)}
+  .tl__body{height:0;overflow:hidden;transition:height .32s cubic-bezier(.3,.85,.3,1);will-change:height}
+  .tl__trace{position:relative;padding:4px 0 2px}
+  .tl__trace::before{
+    content:"";position:absolute;left:6.5px;top:18px;bottom:18px;width:1px;
+    background:rgba(246,239,228,.13);pointer-events:none;
+  }
+  .tl__step{
+    position:relative;height:29px;display:flex;align-items:center;gap:10px;
+    opacity:0;transform:translateY(-3px);
+    transition:opacity .22s ease,transform .24s cubic-bezier(.22,1,.36,1);
+  }
+  .tl__step.is-on{opacity:1;transform:none}
+  .tl__mark{position:relative;flex:0 0 14px;width:14px;height:14px;display:grid;place-items:center}
+  .tl__mark .ic{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transition:opacity .18s ease}
+  .tl__mark svg{display:block;width:12px;height:12px}
+  .tl__mark .dot{width:6px;height:6px;border-radius:50%;background:var(--copper);display:block}
+  .tl__step[data-st="done"] .ic--check{opacity:1;color:var(--sage)}
+  .tl__step[data-st="active"] .ic--dot{opacity:1;animation:tlPulse 1.1s ease-in-out infinite}
+  @keyframes tlPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.72);opacity:.55}}
+  .tl__text{font-size:13px;font-weight:500;line-height:29px;letter-spacing:.01em;color:rgba(246,239,228,.88);white-space:nowrap}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (max-width:380px){
+    .tl{width:216px;padding:11px 12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .tl::after,.tl__star,.tl__step[data-st="active"] .ic--dot{animation:none}
+    .tl__star{opacity:.9}
+    .tl__step[data-st="active"] .ic--dot{opacity:1}
+    .tl__head,.tl__label,.tl__chev,.tl__body,.tl__step,.tl__mark .ic{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="tl" id="tl">
+    <button type="button" class="tl__head" id="head" aria-expanded="true" aria-label="思考过程，点按展开或收起">
+      <span class="tl__star" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+          <path d="M12 3.2l2.1 5.5 5.7 2.1-5.7 2.1L12 18.4l-2.1-5.5-5.7-2.1 5.7-2.1L12 3.2z"/>
+          <path d="M18.6 4.2v3.2M17 5.8h3.2" stroke-linecap="round" stroke-width="1.5"/>
+        </svg>
+      </span>
+      <span class="tl__labels" aria-hidden="true">
+        <span class="tl__label is-on" data-l="thinking">思考中…</span>
+        <span class="tl__label" data-l="done">思考用时</span>
+      </span>
+      <span class="tl__timer" id="timer" aria-hidden="true">0.0s</span>
+      <span class="tl__chev" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5.5 14.8L12 8.4l6.5 6.4"/>
+        </svg>
+      </span>
+    </button>
+    <div class="tl__body" id="body">
+      <div class="tl__trace" id="trace"></div>
+    </div>
+    <span class="sr" id="sr" aria-live="polite">思考中</span>
+  </div>
+</div>
+<script>
+(() => {
+  const STEPS = ['理解你的需求', '检索相关资料', '对比两个方案', '起草最终答复'];
+  const T_STEPS = [250, 1100, 2000, 2900];
+  const T_DONE = 4100, HOLD = 2000, ROW_H = 29, TRACE_PAD = 4;
+
+  const root = document.getElementById('tl');
+  const head = document.getElementById('head');
+  const body = document.getElementById('body');
+  const trace = document.getElementById('trace');
+  const timer = document.getElementById('timer');
+  const sr = document.getElementById('sr');
+  const labels = Array.from(root.querySelectorAll('.tl__label'));
+
+  const stepEls = STEPS.map(text => {
+    const row = document.createElement('div');
+    row.className = 'tl__step';
+    const mark = document.createElement('span');
+    mark.className = 'tl__mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.innerHTML =
+      '<span class="ic ic--check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.8l4.2 4.2L19 7.6"/></svg></span>' +
+      '<span class="ic ic--dot"><i class="dot"></i></span>';
+    const label = document.createElement('span');
+    label.className = 'tl__text';
+    label.textContent = text;
+    row.append(mark, label);
+    trace.appendChild(row);
+    return row;
+  });
+
+  let timers = [];
+  let raf = 0;
+  let roundStart = 0;
+  let activeCount = 0;
+  let done = false;
+  let folded = false;
+  let shownTenth = -1;
+
+  function clearTimers() {
+    timers.forEach(t => clearTimeout(t));
+    timers = [];
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
+  function later(fn, ms) {
+    timers.push(setTimeout(fn, ms));
+  }
+  function applyHeight() {
+    const h = (!folded && activeCount > 0) ? activeCount * ROW_H + TRACE_PAD : 0;
+    body.style.height = h + 'px';
+    head.setAttribute('aria-expanded', folded ? 'false' : 'true');
+    root.classList.toggle('is-folded', folded);
+  }
+  function paintTimer(ms) {
+    timer.textContent = (Math.max(0, Math.min(T_DONE, ms)) / 1000).toFixed(1) + 's';
+  }
+  function activate(k) {
+    activeCount = k + 1;
+    stepEls.forEach((el, i) => {
+      el.dataset.st = i < k ? 'done' : i === k ? 'active' : '';
+      el.classList.toggle('is-on', i <= k);
+    });
+    applyHeight();
+  }
+  function start() {
+    clearTimers();
+    done = false;
+    folded = false;
+    activeCount = 0;
+    shownTenth = -1;
+    root.classList.remove('is-done');
+    labels.forEach(el => el.classList.toggle('is-on', el.dataset.l === 'thinking'));
+    stepEls.forEach(el => { el.dataset.st = ''; el.classList.remove('is-on'); });
+    timer.textContent = '0.0s';
+    sr.textContent = '思考中';
+    head.setAttribute('aria-label', '思考过程，点按展开或收起');
+    applyHeight();
+    roundStart = performance.now();
+
+    const tick = now => {
+      const e = Math.min(T_DONE, now - roundStart);
+      const tenth = Math.floor(e / 100);
+      if (tenth !== shownTenth) { shownTenth = tenth; paintTimer(e); }
+      if (e < T_DONE) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    T_STEPS.forEach((t, k) => later(() => activate(k), t));
+    later(complete, T_DONE);
+  }
+  function complete() {
+    done = true;
+    activeCount = STEPS.length;
+    stepEls.forEach(el => { el.dataset.st = 'done'; el.classList.add('is-on'); });
+    timer.textContent = '4.1s';
+    labels.forEach(el => el.classList.toggle('is-on', el.dataset.l === 'done'));
+    root.classList.add('is-done');
+    folded = true;
+    applyHeight();
+    head.setAttribute('aria-label', '思考过程已收起，点按展开');
+    sr.textContent = '思考用时 4.1 秒';
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    later(start, HOLD);
+  }
+
+  /* 点按头行：展开 / 收起（不打断自动计时，下一轮仍会清零重来） */
+  head.addEventListener('click', () => {
+    folded = !folded;
+    applyHeight();
+    if (done) head.setAttribute('aria-label', folded ? '思考过程已收起，点按展开' : '思考过程已展开，点按收起');
+    else head.setAttribute('aria-label', folded ? '思考过程已收起，点按展开' : '思考过程已展开，点按收起');
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>

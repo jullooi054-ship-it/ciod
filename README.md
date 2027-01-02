@@ -1,11 +1,10 @@
 # Ciod 动效习作
 中文原创动效组件与整屏模板。免费组件源码开源（MIT），Pro 只放录屏预览，完整版在官网。
-**官网（全部 100 件在线预览）：https://ciod.lngayu3345.workers.dev**
-免费 76 件 · Pro 24 件
+**官网（全部 146 件在线预览）：https://ciod.lngayu3345.workers.dev**
+免费 123 件 · Pro 23 件
 ## Showcase
 
 官网录屏。标 Pro 的不在免费源码里，点动图看完整录屏。
-不定期更新免费的动效源码
 
 <table>
 <tr>
@@ -210,6 +209,51 @@
 | 通量涡 | 背景场域 | [预览](https://ciod.lngayu3345.workers.dev/free/1798715243647-720ba17d.html) |
 | 星云 | 背景场域 | [预览](https://ciod.lngayu3345.workers.dev/free/1798715243704-54f0635b.html) |
 | 结构流 · 单景 | 背景场域 | [预览](https://ciod.lngayu3345.workers.dev/free/1798715243773-a8c2ba2a.html) |
+
+| 青钟通知 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852461001-81b2c6d4.html) |
+| 长按确认 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852510027-949fa1ad.html) |
+| 果冻分段 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852547074-8048633e.html) |
+| 月阶评分 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852685946-300240b9.html) |
+| 心动脉冲 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852726024-79ac89b9.html) |
+| 苔玉勾选 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852752610-600c3837.html) |
+| 弹力开关 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852778424-8f22e116.html) |
+| 验证码槽 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852804979-46b3f351.html) |
+| 翻面展签 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852833344-34cd3e7e.html) |
+| 熔丝按钮 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852859305-9d4c82e7.html) |
+| 橡皮分段 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852887299-d665dbbe.html) |
+| 下滑归档 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852914033-c2fe65de.html) |
+| 暖热提示 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852939822-d8146bbf.html) |
+| 调用胶囊 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852964992-f24c7d22.html) |
+| 滑行下拉 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798852991542-2e709282.html) |
+| 滑动确认 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853017556-2668a62e.html) |
+| 弹弓发送 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853043554-bbffd5bd.html) |
+| 状态标记 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853069349-d8afda50.html) |
+| 左滑行 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853094148-f2290b62.html) |
+| 上下文用量 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853121528-368d02fb.html) |
+| 回复补全 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853193067-efea3eb5.html) |
+| 访问密钥 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853220571-0c89c882.html) |
+| 思考中 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853249338-80ff06ee.html) |
+| 来源堆叠 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853289647-7bc14085.html) |
+| 思考过程 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853318198-6bd2e7f0.html) |
+| 代理授权卡 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853346506-8db87ad6.html) |
+| 彗星刻度盘 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853375080-7e654376.html) |
+| 躲避按钮场 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853404200-f52203ea.html) |
+| 折纸发送按钮 | 按钮交互 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853434152-35d8bd0c.html) |
+| 数值擦洗字段 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853461355-3ae9d32e.html) |
+| 波峰滑杆 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853523143-c940df6a.html) |
+| 巡检横条 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853554815-43b0f6b9.html) |
+| 调度三岔台 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853585168-0f58d855.html) |
+| 分岔目录台 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853615384-edf52e50.html) |
+| 收件人托盘 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853649162-3e89001b.html) |
+| 校样批注卡 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853677750-270ea0ea.html) |
+| 声纹校时牌 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853706535-c0706b8d.html) |
+| 章目书脊 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853735195-dd020c9c.html) |
+| 便签纸袋 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853764939-0487faa9.html) |
+| 罗盘地标盘 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853794158-7a7300c0.html) |
+| 显影画匣 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853853060-fa6e74e0.html) |
+| 声纹炉心 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853882514-9b7447bf.html) |
+| 剪声刻尺 | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853912662-d2ad58f2.html) |
+| 液态玻璃Dock | 界面组件 | [预览](https://ciod.lngayu3345.workers.dev/free/1798853943856-f656a2c4.html) |
 
 ## 说明
 

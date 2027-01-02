@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>调度三岔台 · Agent Relay（原创结构变体）</title>
+<!--
+  原创变体：调度三岔台（Agent Relay）
+  只参考公开演示的交互机制：720ms 四段拖尾脉冲、枢纽旋转、目标图标延迟弹跳、同项不重播、键盘循环与方向键。
+  结构由“左枢纽→右列表”改为“上枢纽→向下三叉曲线→底部三张票据卡”；图标、文案与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+    --route:cubic-bezier(.2,.82,.22,1);
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .ar{
+    position:relative;width:380px;max-width:100%;padding:8px 10px 10px;
+    border-radius:22px;background:var(--surface);border:1px solid var(--line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 34px -26px rgba(0,0,0,.75);
+    color:var(--ink);
+  }
+  .ar__wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
+  .ar__wire{fill:none;stroke:rgba(243,232,218,.15);stroke-width:1.4}
+  .ar__wire.is-sel{stroke:rgba(192,139,85,.62)}
+  .ar__live{fill:none;stroke:var(--copper);stroke-width:1.2;opacity:.26}
+  .ar__pulse{fill:none;stroke:#f1cf9f;stroke-width:1.7;stroke-linecap:round;opacity:0}
+
+  .ar__top{position:relative;z-index:1;height:72px;display:flex;align-items:center;gap:12px;padding:2px 4px 0}
+  .ar__hub{
+    flex:none;width:58px;height:58px;border-radius:20px;border:1px solid rgba(243,232,218,.14);
+    background:var(--surface-2);color:#ead9c4;display:grid;place-items:center;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 8px 16px -12px rgba(0,0,0,.7);
+  }
+  .ar__hubicon{display:grid;place-items:center;will-change:transform}
+  .ar__headcopy{min-width:0;display:flex;flex-direction:column;gap:4px}
+  .ar__title{margin:0;font-size:14px;font-weight:650;letter-spacing:.02em;line-height:1.1}
+  .ar__status{font-size:10.5px;line-height:1.3;color:var(--muted);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .2s ease}
+  .ar__status b{color:#e8c79c;font-weight:600}
+  .ar__routeside{margin-left:auto;display:flex;align-items:center;gap:4px;padding-right:2px}
+  .ar__routeside i{display:block;width:3px;border-radius:2px;background:rgba(243,232,218,.16);transition:background .22s ease,height .22s var(--route)}
+  .ar__routeside i:nth-child(1){height:8px}
+  .ar__routeside i:nth-child(2){height:12px}
+  .ar__routeside i:nth-child(3){height:16px}
+
+  .ar__grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:42px}
+  .ar__ticket{
+    position:relative;min-width:0;height:74px;padding:8px 9px 7px;border-radius:17px;
+    border:1px solid rgba(243,232,218,.11);background:var(--surface-2);color:var(--ink);
+    font:inherit;text-align:left;cursor:pointer;outline:none;isolation:isolate;
+    display:flex;flex-direction:column;gap:3px;overflow:hidden;
+    transition:transform 160ms ease,background .22s ease,border-color .22s ease,box-shadow .22s ease;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  }
+  .ar__ticket:hover{background:#2e251f}
+  .ar__ticket:active{transform:scale(.975)}
+  .ar__ticket:focus-visible{box-shadow:0 0 0 1.5px var(--copper)}
+  .ar__ticket.is-active{background:#31261f;border-color:rgba(192,139,85,.42);transform:translateY(-2px);box-shadow:0 10px 18px -14px rgba(0,0,0,.85)}
+  .ar__ticket.is-active:active{transform:translateY(-2px) scale(.975)}
+  .ar__railtop{
+    position:absolute;top:0;left:13px;width:24px;height:3px;border-radius:0 0 3px 3px;
+    background:rgba(192,139,85,.3);transition:width .26s var(--route),background .22s ease;
+  }
+  .ar__ticket.is-active .ar__railtop{width:44px;background:var(--copper)}
+  .ar__head{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .ar__ico{
+    width:24px;height:24px;border-radius:8px;display:grid;place-items:center;flex:none;
+    background:rgba(243,232,218,.06);border:1px solid rgba(243,232,218,.09);color:#ead9c4;
+    transition:background .22s ease,border-color .22s ease,color .22s ease;
+  }
+  .ar__ticket.is-active .ar__ico{background:rgba(192,139,85,.18);border-color:rgba(192,139,85,.38);color:#f1cf9f}
+  .ar__ico svg{display:block;will-change:transform}
+  .ar__dot{width:6px;height:6px;border-radius:50%;background:rgba(243,232,218,.16);flex:none;transition:background .22s ease,box-shadow .22s ease}
+  .ar__ticket.is-active .ar__dot{background:var(--copper);box-shadow:0 0 0 3px rgba(192,139,85,.18)}
+  .ar__name{font-size:12.5px;font-weight:650;line-height:1.15;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ar__task{font-size:9.5px;line-height:1.3;color:rgba(243,232,218,.66);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ar__ticket.is-active .ar__task{color:rgba(243,232,218,.74)}
+
+  @media (max-width:400px){
+    .ar{width:100%;padding:8px 8px 9px}
+    .ar__top{gap:10px}
+    .ar__grid{gap:7px;margin-top:38px}
+    .ar__ticket{padding:8px 7px 7px;height:72px}
+    .ar__name{font-size:12px}
+    .ar__task{font-size:9px}
+    .ar__routeside{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .ar__ticket,.ar__railtop,.ar__dot,.ar__routeside i,.ar__status{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="ar" id="ar" role="radiogroup" aria-label="调度台：选择承接任务的同学">
+    <svg class="ar__wires" id="arWires" aria-hidden="true"></svg>
+    <div class="ar__top">
+      <div class="ar__hub" aria-hidden="true">
+        <span class="ar__hubicon" id="arHubIcon">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <circle cx="14" cy="14" r="2.1" fill="currentColor" stroke="none"/>
+            <path d="M14 12V5.2M21.2 16l5.8 3.4M6.8 16 1 19.4"/>
+            <circle cx="14" cy="4.1" r="1.3"/><circle cx="22.1" cy="17.8" r="1.3"/><circle cx="5.9" cy="17.8" r="1.3"/>
+          </svg>
+        </span>
+      </div>
+      <div class="ar__headcopy">
+        <h2 class="ar__title">调度台</h2>
+        <span class="ar__status" id="arStatus" aria-live="polite">待命中 · 3 条线路</span>
+      </div>
+      <div class="ar__routeside" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <div class="ar__grid" id="arGrid" role="presentation"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('ar');
+  const svg = document.getElementById('arWires');
+  const hub = document.getElementById('arHubIcon');
+  const statusEl = document.getElementById('arStatus');
+  const grid = document.getElementById('arGrid');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const NS = 'http://www.w3.org/2000/svg';
+
+  const SEGMENTS = [0.36, 0.22, 0.11, 0.04];
+  const DURATION = 720;
+  const SPIN_MS = 604.8;
+  const ARRIVAL_DELAY = 360;
+  const ARRIVAL_MS = 453.6;
+
+  const ITEMS = [
+    { id:'layout', name:'布局组', task:'搭建活动预览页', status:'布局组接单', icon:'layout' },
+    { id:'ink', name:'调色组', task:'统一品牌色与图标', status:'调色组接单', icon:'ink' },
+    { id:'notes', name:'文案组', task:'整理发布说明', status:'文案组接单', icon:'notes' }
+  ];
+
+  const ICONS = {
+    layout: '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3" y="3.5" width="5.6" height="5.6" rx="1.5"/><rect x="11.4" y="3.5" width="5.6" height="5.6" rx="1.5"/><rect x="3" y="11.2" width="5.6" height="5.6" rx="1.5"/><rect x="11.4" y="11.2" width="5.6" height="5.6" rx="1.5" fill="currentColor" stroke="none"/></svg>',
+    ink: '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8c2.6 2.9 4.4 5 4.4 7.3a4.4 4.4 0 0 1-8.8 0c0-2.3 1.8-4.4 4.4-7.3Z"/><path d="M8.1 10.9a2.1 2.1 0 0 0 2.1 2.1" /></svg>',
+    notes: '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 5.4h12M4 10h8.5M4 14.6h10" /></svg>'
+  };
+
+  let active = ITEMS[0].id;
+  let busy = false;
+  let hubRot = 0;
+  const cards = new Map();
+  const wires = new Map();
+  const pulses = new Map();
+
+  ITEMS.forEach((item, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ar__ticket';
+    btn.dataset.id = item.id;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', i === 0 ? 'true' : 'false');
+    btn.tabIndex = i === 0 ? 0 : -1;
+    btn.innerHTML = `
+      <span class="ar__railtop" aria-hidden="true"></span>
+      <span class="ar__head">
+        <span class="ar__ico" aria-hidden="true">${ICONS[item.icon]}</span>
+        <span class="ar__dot" aria-hidden="true"></span>
+      </span>
+      <span class="ar__name">${item.name}</span>
+      <span class="ar__task">${item.task}</span>`;
+    btn.addEventListener('click', () => choose(item.id));
+    grid.appendChild(btn);
+    cards.set(item.id, btn);
+
+    const g = document.createElementNS(NS, 'g');
+    const base = document.createElementNS(NS, 'path');
+    base.setAttribute('class', 'ar__wire');
+    const live = document.createElementNS(NS, 'path');
+    live.setAttribute('class', 'ar__live');
+    g.appendChild(base); g.appendChild(live);
+    const plist = [];
+    SEGMENTS.forEach(len => {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('class', 'ar__pulse');
+      p.setAttribute('pathLength', '1');
+      p.style.strokeDasharray = `${len} 2`;
+      g.appendChild(p); plist.push(p);
+    });
+    svg.appendChild(g);
+    wires.set(item.id, { base, live });
+    pulses.set(item.id, plist);
+  });
+
+  function layoutWires() {
+    const R = root.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
+    const hubR = root.querySelector('.ar__hub').getBoundingClientRect();
+    const hx = hubR.left - R.left + hubR.width / 2;
+    const hy = hubR.bottom - R.top;
+    cards.forEach((btn, id) => {
+      const r = btn.getBoundingClientRect();
+      const cx = r.left - R.left + r.width / 2;
+      const cy = r.top - R.top + 1;
+      const dy = cy - hy;
+      const d = `M${hx.toFixed(1)} ${hy.toFixed(1)} C${hx.toFixed(1)} ${(hy + dy * 0.56).toFixed(1)} ${cx.toFixed(1)} ${(hy + dy * 0.36).toFixed(1)} ${cx.toFixed(1)} ${(cy - 3).toFixed(1)}`;
+      const w = wires.get(id);
+      w.base.setAttribute('d', d);
+      w.live.setAttribute('d', d);
+      pulses.get(id).forEach(p => p.setAttribute('d', d));
+    });
+  }
+
+  function applySelection(id, animate) {
+    const prev = active;
+    active = id;
+    cards.forEach((btn, cid) => {
+      const on = cid === id;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      btn.tabIndex = on ? 0 : -1;
+      wires.get(cid).base.classList.toggle('is-sel', on);
+      wires.get(cid).live.style.opacity = on ? '.26' : '0';
+    });
+    const item = ITEMS.find(x => x.id === id);
+    if (!animate || prev === id || reduce.matches) {
+      statusEl.innerHTML = `待命中 · <b>${item.name}</b> 就绪`;
+      return;
+    }
+    // 发丝激活线：400ms 描线
+    const live = wires.get(id).live;
+    const len = live.getTotalLength();
+    live.style.strokeDasharray = len + 'px';
+    live.animate([
+      { strokeDashoffset: len + 'px', opacity: 0 },
+      { strokeDashoffset: '0px', opacity: 1, offset: .35 },
+      { strokeDashoffset: '0px', opacity: .26 }
+    ], { duration: 400, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'none' });
+
+    // 四段拖尾脉冲（总 720ms）
+    pulses.get(id).forEach((p, i) => {
+      const len = SEGMENTS[i];
+      p.style.opacity = '0';
+      p.animate([
+        { strokeDashoffset: String(0.08 + len), opacity: 0 },
+        { strokeDashoffset: String(len - 0.31), opacity: 1, offset: 0.26 },
+        { strokeDashoffset: String(len - 0.94), opacity: 1, offset: 0.72 },
+        { strokeDashoffset: String(len - 1.42), opacity: 0 }
+      ], { duration: DURATION, easing: 'cubic-bezier(.36,0,.26,1)' });
+    });
+
+    // 枢纽旋转 0→90°，604.8ms
+    const from = hubRot, to = hubRot + 90;
+    hubRot = to;
+    hub.animate([
+      { transform: `rotate(${from}deg)` },
+      { transform: `rotate(${to}deg)` }
+    ], { duration: SPIN_MS, easing: 'cubic-bezier(.2,.82,.22,1)' });
+
+    // 目标图标延迟 360ms 弹跳 453.6ms
+    const ico = cards.get(id).querySelector('.ar__ico svg');
+    ico.animate([
+      { transform: 'scale(1)' },
+      { transform: 'scale(.9)', offset: .28 },
+      { transform: 'scale(1.09)', offset: .58 },
+      { transform: 'scale(1)' }
+    ], { delay: ARRIVAL_DELAY, duration: ARRIVAL_MS, easing: 'ease-in-out', fill: 'none' });
+
+    statusEl.innerHTML = `调度中 → <b>${item.task}</b>`;
+    busy = true;
+    window.setTimeout(() => {
+      busy = false;
+      if (active === id) statusEl.innerHTML = `已就绪 · <b>${item.task}</b>`;
+    }, DURATION);
+  }
+
+  function choose(id, opts = {}) {
+    if (id === active || busy) return;
+    const item = ITEMS.find(x => x.id === id);
+    if (!item) return;
+    applySelection(id, true);
+    if (opts.focus) cards.get(id).focus();
+  }
+
+  function neighbor(id, dir) {
+    const i = ITEMS.findIndex(x => x.id === id);
+    return ITEMS[(i + dir + ITEMS.length) % ITEMS.length].id;
+  }
+
+  grid.addEventListener('keydown', e => {
+    const cur = active;
+    let next = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = neighbor(cur, 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = neighbor(cur, -1);
+    else if (e.key === 'Home') next = ITEMS[0].id;
+    else if (e.key === 'End') next = ITEMS[ITEMS.length - 1].id;
+    if (!next) return;
+    e.preventDefault();
+    choose(next, { focus: true });
+  });
+
+  // 初次挂载不播动画
+  applySelection(active, false);
+  layoutWires();
+  requestAnimationFrame(layoutWires);
+  window.addEventListener('resize', layoutWires);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutWires);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>分岔目录台 · Branched Menu（原创结构变体）</title>
+<!--
+  原创变体：分岔目录台（Branched Menu）
+  只参考公开演示的交互机制：分区折叠、主干分岔线、激活路径描线、书签滑移、键盘可达。
+  结构改为左右双栏：左侧序号章节导轨 + 右侧子项目录卡 + 跨栏分岔连线；文案、图形、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+    --ease:cubic-bezier(.23,1,.32,1);
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .bm{
+    position:relative;width:min(360px,calc(100vw - 32px));
+    display:grid;grid-template-columns:104px minmax(0,1fr);gap:2px;
+    background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px;
+    color:var(--ink);box-shadow:0 10px 24px -18px rgba(0,0,0,.7);
+    font-size:13px;line-height:1.3;letter-spacing:-.01em;
+  }
+  .bm__wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
+  .bm__wire{fill:none;stroke:rgba(243,232,218,.17);stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity 250ms ease 100ms}
+  .bm__group.is-open ~ .bm__wires .bm__wire--g{opacity:1}
+  .bm__reach{fill:none;stroke:var(--copper);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dashoffset:0;transition:stroke-dashoffset 400ms var(--ease),opacity 200ms ease}
+  .bm__trunk{fill:none;stroke:rgba(243,232,218,.2);stroke-width:1.6;stroke-linecap:round}
+
+  /* 左栏章节导轨 */
+  .bm__rail{position:relative;background:var(--inset);border:1px solid rgba(243,232,218,.07);border-radius:10px;padding:8px 5px 8px 9px;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-start}
+  .bm__rail::before{content:"";position:absolute;left:6px;top:14px;bottom:14px;width:1px;background:linear-gradient(to bottom,rgba(243,232,218,.2) 0%,rgba(243,232,218,.2) 78%,transparent 100%)}
+  .bm__railfoot{margin-top:auto;padding:8px 2px 2px 4px;font-size:9.5px;line-height:1.5;letter-spacing:.02em;color:rgba(243,232,218,.34);white-space:nowrap}
+  .bm__book{
+    position:absolute;left:5px;top:0;width:3px;height:22px;border-radius:2px;background:var(--copper);
+    opacity:0;transition:top 220ms var(--ease),opacity 150ms ease;
+    box-shadow:0 0 0 2px rgba(192,139,85,.14);z-index:2;
+  }
+  .bm__book.is-on{opacity:1}
+  .bm__sec{
+    position:relative;z-index:1;display:grid;grid-template-columns:19px minmax(0,1fr) auto 12px;align-items:center;gap:3px;
+    width:100%;min-height:48px;padding:5px 2px 5px 0;border:0;border-radius:8px;background:transparent;
+    color:var(--muted);font:inherit;text-align:left;cursor:pointer;letter-spacing:inherit;
+    transition:color 200ms ease,background .16s ease;
+  }
+  .bm__sec:hover{color:var(--ink);background:rgba(243,232,218,.04)}
+  .bm__sec:focus-visible{outline:1.5px solid rgba(192,139,85,.75);outline-offset:1px}
+  .bm__sec[aria-expanded="true"]{color:var(--ink)}
+  .bm__sec:active{transform:scale(.985)}
+  .bm__no{font-size:9.5px;font-weight:700;color:rgba(243,232,218,.36);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  .bm__sec[aria-expanded="true"] .bm__no{color:var(--copper)}
+  .bm__secname{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bm__cnt{font-size:9.5px;font-weight:650;color:var(--muted);background:rgba(243,232,218,.07);border-radius:4px;padding:1px 4px;font-variant-numeric:tabular-nums}
+  .bm__chev{display:grid;place-items:center;color:var(--muted);transition:transform 200ms var(--ease)}
+  .bm__sec[aria-expanded="true"] .bm__chev{transform:rotate(180deg);color:var(--copper)}
+
+  /* 右栏子项目录卡 */
+  .bm__panel{background:var(--inset);border:1px solid rgba(243,232,218,.07);border-radius:10px;padding:9px 8px 7px;min-width:0;min-height:206px}
+  .bm__group{display:grid;grid-template-rows:0fr;transition:grid-template-rows 300ms var(--ease)}
+  .bm__group.is-open{grid-template-rows:1fr}
+  .bm__fold{min-height:0;overflow:hidden}
+  .bm__group:not(.is-open) .bm__fold{visibility:hidden;transition:visibility 0s linear 300ms}
+  .bm__group.is-open .bm__fold{visibility:visible;transition:visibility 0s}
+  .bm__gtitle{display:flex;align-items:center;gap:5px;height:24px;padding:2px 8px 0 26px;font-size:9.5px;font-weight:650;letter-spacing:.08em;color:rgba(243,232,218,.42)}
+  .bm__gtitle::after{content:"";flex:1;height:1px;background:rgba(243,232,218,.08)}
+  .bm__item{
+    position:relative;display:flex;align-items:center;gap:7px;width:100%;height:36px;margin:0 0 2px;
+    padding:0 9px 0 26px;border:0;border-radius:8px;background:transparent;color:var(--muted);
+    font:inherit;font-size:12.5px;font-weight:500;text-align:left;cursor:pointer;letter-spacing:inherit;
+    transition:color 200ms ease,background .15s ease,transform .15s var(--ease);
+  }
+  .bm__item:last-child{margin-bottom:0}
+  .bm__item:hover{color:var(--ink);background:rgba(243,232,218,.05)}
+  .bm__item:focus-visible{outline:1.5px solid rgba(192,139,85,.75);outline-offset:-1px}
+  .bm__item:active{transform:scale(.98)}
+  .bm__item[aria-current="true"]{color:#f6e5d2;background:rgba(192,139,85,.13);font-weight:650}
+  .bm__item[aria-current="true"]::before{content:"";position:absolute;left:4px;top:9px;bottom:9px;width:2px;border-radius:1px;background:var(--copper)}
+  .bm__ico{display:grid;place-items:center;width:16px;height:16px;flex:none;color:inherit;opacity:.8}
+  .bm__item[aria-current="true"] .bm__ico{color:var(--copper);opacity:1}
+  .bm__iname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:360px){
+    .bm{width:calc(100vw - 24px);grid-template-columns:94px minmax(0,1fr);padding:8px}
+    .bm__sec{grid-template-columns:17px minmax(0,1fr) auto 11px}
+    .bm__secname{font-size:11.5px}
+    .bm__panel{padding:8px 5px 6px}
+    .bm__item{font-size:12px;padding-left:13px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .bm__group,.bm__book,.bm__chev,.bm__item,.bm__sec,.bm__reach,.bm__wire{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <nav class="bm" id="bm" aria-label="文档目录">
+    <div class="bm__rail">
+      <span class="bm__book" id="bmBook" aria-hidden="true"></span>
+      <div id="bmSecs"></div>
+      <div class="bm__railfoot" id="bmFoot">2 章 · 8 项</div>
+    </div>
+    <div class="bm__panel">
+      <div id="bmGroups"></div>
+    </div>
+  </nav>
+</div>
+<script>
+(() => {
+  const DATA = [
+    { no:'01', title:'上手', kids:[
+      { value:'install', label:'安装接入', icon:'<path d="M8 2.5v8m0 0 3-3m-3 3-3-3M2.8 12.6h10.4"/>' },
+      { value:'quick', label:'快速开始', icon:'<path d="M9.2 2.4c2.1.6 3.5 2 4.1 4.1-1.4 3-3.7 5-6.8 6.1L4 9.1c1.2-3 3-5 5.2-6.7Z"/><circle cx="9.8" cy="5.9" r="1"/><path d="M4.2 10.8 2.4 12.6M5 12.4l-.2 1.2"/>' },
+      { value:'config', label:'配置项', icon:'<path d="M2.5 5h11M2.5 11h11"/><circle cx="5.6" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="10.4" cy="11" r="1.5" fill="currentColor" stroke="none"/>' },
+      { value:'theme', label:'主题定制', icon:'<path d="M8 2.2a5.8 5.8 0 1 0 0 11.6c1 0 1.5-.7 1.2-1.5-.3-.8.3-1.4 1.1-1.4h1.2c1 0 1.6-.7 1.6-1.7A5.9 5.9 0 0 0 8 2.2Z"/><circle cx="5.5" cy="6.2" r=".8" fill="currentColor" stroke="none"/><circle cx="8.4" cy="4.9" r=".8" fill="currentColor" stroke="none"/><circle cx="4.8" cy="9" r=".8" fill="currentColor" stroke="none"/>' }
+    ]},
+    { no:'02', title:'组件', kids:[
+      { value:'buttons', label:'按钮', icon:'<path d="M4 2.8 10.6 7 7.5 8l1.4 3.1-1.6.7-1.4-3.2L4 10.6Z"/>' },
+      { value:'type', label:'字体', icon:'<path d="M3 12.5 6.2 3.5h1.6L11 12.5M4.2 9.2h5.6"/>' },
+      { value:'overlays', label:'浮层', icon:'<path d="M8 2.4 13.2 5.2 8 8 2.8 5.2ZM2.8 8 8 10.8 13.2 8M2.8 10.6 8 13.4l5.2-2.8"/>' },
+      { value:'toasts', label:'通知条', icon:'<path d="M8 2.8a3.4 3.4 0 0 0-3.4 3.4v3L3.3 11h9.4l-1.3-1.8v-3A3.4 3.4 0 0 0 8 2.8ZM6.3 12.6a1.8 1.8 0 0 0 3.4 0"/>' }
+    ]}
+  ];
+  const root = document.getElementById('bm');
+  const secsEl = document.getElementById('bmSecs');
+  const groupsEl = document.getElementById('bmGroups');
+  const book = document.getElementById('bmBook');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  let open = new Set([0, 1]);
+  let active = 'quick';
+  let foldTimer = 0;
+  let wireFrame = 0;
+
+  const secButtons = [];
+  const groups = [];
+  const itemButtons = new Map();
+
+  DATA.forEach((sec, si) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bm__sec'; b.setAttribute('aria-expanded','true');
+    b.innerHTML = `<span class="bm__no">${sec.no}</span><span class="bm__secname">${sec.title}</span><span class="bm__cnt">${sec.kids.length}</span><span class="bm__chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4 6 7.8l3.4-3.4"/></svg></span>`;
+    b.addEventListener('click', () => toggle(si));
+    secsEl.appendChild(b); secButtons[si] = b;
+
+    const g = document.createElement('div');
+    g.className = 'bm__group is-open'; g.dataset.si = si;
+    const fold = document.createElement('div'); fold.className = 'bm__fold';
+    const inner = document.createElement('div');
+    const gt = document.createElement('div'); gt.className = 'bm__gtitle'; gt.textContent = `${sec.no} · ${sec.title}`;
+    inner.appendChild(gt);
+    sec.kids.forEach(kid => {
+      const it = document.createElement('button');
+      it.type = 'button'; it.className = 'bm__item'; it.dataset.value = kid.value;
+      it.setAttribute('aria-current', kid.value === active ? 'true' : 'false');
+      it.innerHTML = `<span class="bm__ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${kid.icon}</svg></span><span class="bm__iname">${kid.label}</span>`;
+      it.addEventListener('click', () => select(kid.value));
+      inner.appendChild(it); itemButtons.set(kid.value, it);
+    });
+    fold.appendChild(inner); g.appendChild(fold); groupsEl.appendChild(g); groups[si] = g;
+  });
+
+  function sync() {
+    DATA.forEach((_, si) => {
+      const on = open.has(si);
+      secButtons[si].setAttribute('aria-expanded', String(on));
+      groups[si].classList.toggle('is-open', on);
+      groups[si].querySelector('.bm__fold').inert = !on;
+      groups[si].querySelectorAll('.bm__item').forEach(b => b.tabIndex = on ? 0 : -1);
+    });
+    itemButtons.forEach((btn, val) => btn.setAttribute('aria-current', val === active ? 'true' : 'false'));
+  }
+
+  // 创建 SVG 图层
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','bm__wires'); svg.setAttribute('aria-hidden','true');
+  root.insertBefore(svg, root.firstChild);
+
+  function sectionOfActive() {
+    return DATA.findIndex(s => s.kids.some(k => k.value === active));
+  }
+
+  function placeBook() {
+    const si = sectionOfActive();
+    if (si < 0 || !open.has(si)) { book.classList.remove('is-on'); return; }
+    const rail = root.querySelector('.bm__rail').getBoundingClientRect();
+    const b = secButtons[si].getBoundingClientRect();
+    book.style.top = Math.round(b.top - rail.top + 12) + 'px';
+    book.classList.add('is-on');
+  }
+
+  function drawWires(animateActive) {
+    cancelAnimationFrame(wireFrame);
+    const R = root.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
+    svg.innerHTML = '';
+    const panelR = root.querySelector('.bm__panel').getBoundingClientRect();
+    const railR = root.querySelector('.bm__rail').getBoundingClientRect();
+    const ns = 'http://www.w3.org/2000/svg';
+    const activeSi = sectionOfActive();
+
+    DATA.forEach((sec, si) => {
+      if (!open.has(si)) return;
+      const g = groups[si];
+      const gR = g.getBoundingClientRect();
+      const kids = [...g.querySelectorAll('.bm__item')];
+      if (!kids.length) return;
+      const trunkX = panelR.left - R.left + 11;
+      const groupTop = gR.top - R.top;
+      const rows = kids.map(btn => {
+        const r = btn.getBoundingClientRect();
+        return { btn, cx: r.left - R.left + 5, cy: r.top - R.top + r.height / 2, val: btn.dataset.value };
+      });
+      const r = 7;
+      const lastY = rows[rows.length-1].cy;
+      const startY = groupTop + 22;
+      const trunk = document.createElementNS(ns,'path');
+      trunk.setAttribute('d', `M${trunkX} ${startY} V ${Math.max(startY+3, lastY-r)}`);
+      trunk.setAttribute('class','bm__trunk'); svg.appendChild(trunk);
+      rows.forEach(row => {
+        const d = `M${trunkX} ${Math.min(startY, row.cy - r)} V ${row.cy - r} Q${trunkX} ${row.cy} ${trunkX + r} ${row.cy} H${row.cx}`;
+        const p = document.createElementNS(ns,'path');
+        p.setAttribute('d', d); p.setAttribute('class','bm__wire bm__wire--g'); p.style.opacity='1';
+        p.dataset.group = si; svg.appendChild(p);
+        if (row.val === active) {
+          const q = document.createElementNS(ns,'path');
+          q.setAttribute('d', d); q.setAttribute('class','bm__reach'); q.dataset.active = '1';
+          svg.appendChild(q);
+          const len = q.getTotalLength();
+          q.style.strokeDasharray = len + 'px';
+          if (animateActive && !reduce.matches) {
+            q.style.transition = 'none'; q.style.strokeDashoffset = len + 'px';
+            void q.getBoundingClientRect();
+            q.style.transition = '';
+            requestAnimationFrame(() => { q.style.strokeDashoffset = '0px'; });
+          } else q.style.strokeDashoffset = '0px';
+        }
+      });
+    });
+
+    // 跨栏激活连线：从左栏激活章节书签右侧连到右栏该组标题
+    if (activeSi >= 0 && open.has(activeSi)) {
+      const bR = secButtons[activeSi].getBoundingClientRect();
+      const gR = groups[activeSi].getBoundingClientRect();
+      const x1 = bR.right - R.left + 2;
+      const y1 = bR.top - R.top + 23;
+      const x2 = panelR.left - R.left + 12;
+      const y2 = gR.top - R.top + 12;
+      const d = `M${x1} ${y1} C${x1+10} ${y1} ${x2-10} ${y2} ${x2} ${y2}`;
+      const q = document.createElementNS(ns,'path');
+      q.setAttribute('d', d);
+      q.setAttribute('fill','none'); q.setAttribute('stroke','var(--copper)');
+      q.setAttribute('stroke-width','1.3'); q.setAttribute('stroke-linecap','round');
+      q.setAttribute('opacity','.62'); q.setAttribute('class','bm__reach'); q.dataset.active = '2';
+      svg.appendChild(q);
+      const len = q.getTotalLength();
+      q.style.strokeDasharray = len + 'px';
+      if (animateActive && !reduce.matches) {
+        q.style.transition = 'none'; q.style.strokeDashoffset = len + 'px';
+        void q.getBoundingClientRect();
+        q.style.transition = '';
+        requestAnimationFrame(() => { q.style.strokeDashoffset = '0px'; });
+      } else q.style.strokeDashoffset = '0px';
+    }
+  }
+
+  function refresh(animateActive) {
+    sync(); placeBook(); drawWires(animateActive);
+  }
+
+  function toggle(si) {
+    const was = open.has(si);
+    if (was) open.delete(si); else open.add(si);
+    sync(); placeBook();
+    // 折叠过程中持续重算连线，保证线跟着内容走
+    cancelAnimationFrame(wireFrame);
+    drawWires(false);
+    const t0 = performance.now();
+    const tick = now => {
+      drawWires(false);
+      if (now - t0 < 330) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  function select(value) {
+    if (value === active) return;
+    active = value;
+    sync();
+    placeBook();
+    drawWires(true);
+  }
+
+  const ro = new ResizeObserver(() => { placeBook(); drawWires(false); });
+  ro.observe(root);
+
+  refresh(false);
+  requestAnimationFrame(() => { placeBook(); drawWires(false); });
+  window.addEventListener('resize', () => { placeBook(); drawWires(false); });
+})();
+</script>
+</body>
+</html>

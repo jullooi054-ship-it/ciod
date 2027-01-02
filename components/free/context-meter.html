@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>上下文用量 · Context Meter（原创扁平变体）</title>
+<!--
+  原创变体：上下文用量仪表（Context Meter）
+  只参考公开演示的交互机制：静置 168×56 小胶囊（48 段刻度环 + 百分比），点按 360ms 展开为
+  320×292 面板（上下对称生长），4 行用量明细；悬停/聚焦某行头部切到该行百分比、名称与 tokens，
+  点击钉住；再次点开/收起恢复总览。数据、文案、配色与代码从零原创，表面扁平轻薄。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --inset:#181310;
+    --ink:#f6efe4;
+    --muted:rgba(246,239,228,.62);
+    --line:rgba(246,239,228,.10);
+    --copper:#d3a573;
+    --sage:#86b892;
+    --rose:#c98f86;
+    --sand:#e9d6b8;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .cm-slot{
+    position:relative;width:min(320px, calc(100vw - 32px));height:292px;
+    display:grid;place-items:center;
+  }
+  .cm{
+    position:relative;width:168px;height:56px;border-radius:22px;overflow:hidden;isolation:isolate;
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:0 10px 22px -18px rgba(40,28,18,.45);
+    color:var(--ink);
+    transition:width .36s cubic-bezier(.22,1,.36,1),height .36s cubic-bezier(.22,1,.36,1);
+  }
+  .cm.is-open{width:100%;height:292px}
+  .cm::after{
+    content:"";position:absolute;inset:0;border-radius:22px;pointer-events:none;z-index:4;
+    background:linear-gradient(108deg,transparent 41%,rgba(255,246,230,.045) 50%,transparent 59%);
+    background-size:250% 100%;background-position:130% 0;
+    animation:cmSheen 9.2s ease-in-out infinite;
+  }
+  @keyframes cmSheen{0%,28%{background-position:130% 0}68%,100%{background-position:-55% 0}}
+  .cm__toggle{
+    position:absolute;left:0;top:0;z-index:2;width:100%;height:56px;margin:0;padding:0 12px;
+    border:0;border-radius:22px;background:transparent;color:inherit;font:inherit;text-align:left;
+    display:flex;align-items:center;gap:9px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+    transition:background-color .16s ease;
+  }
+  .cm__toggle:hover{background:rgba(255,246,230,.035)}
+  .cm__toggle:focus-visible{outline:2px solid var(--copper);outline-offset:-2px}
+  .cm__dial{position:relative;flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center}
+  .cm__dial svg{display:block;width:34px;height:34px;overflow:visible}
+  .cm__dial line{transition:opacity .2s ease}
+  .cm__dialnum{
+    position:absolute;inset:0;display:grid;place-items:center;
+    font-size:9.5px;font-weight:700;letter-spacing:-.02em;line-height:1;color:var(--ink);
+    opacity:0;transition:opacity .22s ease;
+  }
+  .cm.is-open .cm__dialnum{opacity:1}
+  .cm__labels{position:relative;flex:1 1 auto;min-width:0;height:42px;display:block}
+  .cm__idle{
+    position:absolute;left:0;top:50%;transform:translateY(-50%);
+    font-size:14px;font-weight:600;letter-spacing:.01em;line-height:20px;white-space:nowrap;
+    opacity:1;transition:opacity .18s ease;
+  }
+  .cm__meta{
+    position:absolute;left:0;top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;gap:4px;min-width:0;
+    opacity:0;transition:opacity .22s ease .06s;pointer-events:none;
+  }
+  .cm.is-open .cm__idle{opacity:0;transition:opacity .12s ease}
+  .cm.is-open .cm__meta{opacity:1}
+  .cm__title{font-size:14px;font-weight:650;letter-spacing:.01em;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cm__sub{font-size:12px;font-weight:500;letter-spacing:.005em;line-height:16px;color:var(--muted);white-space:nowrap}
+  .cm__chev{flex:0 0 14px;width:14px;height:14px;margin-left:auto;color:rgba(246,239,228,.62);display:grid;place-items:center;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+  .cm__chev svg{display:block;width:14px;height:14px}
+  .cm.is-open .cm__chev{transform:rotate(180deg)}
+  .cm__body{
+    position:absolute;left:9px;right:9px;top:72px;height:210px;z-index:1;
+    padding:10px 4px 6px;border-radius:14px;background:var(--inset);
+    border:1px solid rgba(246,239,228,.05);
+    display:flex;flex-direction:column;
+    opacity:0;visibility:hidden;transition:opacity .18s ease,visibility 0s linear .2s;
+  }
+  .cm.is-open .cm__body{opacity:1;visibility:visible;transition:opacity .24s ease .1s,visibility 0s linear 0s}
+  .cm__row{
+    width:100%;height:36px;margin:0;padding:0 8px;border:0;border-radius:8px;
+    display:grid;grid-template-columns:8px 1fr 56px 62px;align-items:center;column-gap:8px;
+    background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    transition:background-color .14s ease;
+  }
+  .cm.is-armed .cm__row:hover,.cm__row:focus-visible{background:rgba(246,239,228,.07);outline:none}
+  .cm__row:focus-visible{box-shadow:inset 0 0 0 1px rgba(211,165,115,.7)}
+  .cm__row.is-pin{background:rgba(246,239,228,.09)}
+  .cm__dot{width:8px;height:8px;border-radius:2.5px;display:block}
+  .cm__name{font-size:13px;font-weight:500;letter-spacing:.01em;line-height:1;white-space:nowrap}
+  .cm__bar{width:56px;height:4px;border-radius:2px;background:rgba(246,239,228,.13);overflow:hidden;display:block}
+  .cm__bar i{display:block;height:100%;border-radius:2px}
+  .cm__val{font-size:12.5px;font-weight:550;letter-spacing:.01em;line-height:1;text-align:right;color:rgba(246,239,228,.9);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .cm__avail{
+    margin-top:auto;height:30px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;
+    font-size:12.5px;font-weight:500;line-height:1;color:rgba(246,239,228,.58);
+    font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+  }
+  .cm__avail span:first-child{letter-spacing:.01em}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (max-width:380px){
+    .cm__toggle{padding:0 10px;gap:8px}
+    .cm__sub{font-size:11.5px}
+    .cm__row{grid-template-columns:8px 1fr 48px 58px;column-gap:7px}
+    .cm__bar{width:48px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .cm::after{animation:none}
+    .cm,.cm__toggle,.cm__dial line,.cm__dialnum,.cm__idle,.cm__meta,.cm__chev,.cm__body,.cm__row{transition-duration:.01s;transition-delay:0s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="cm-slot">
+    <div class="cm" id="cm">
+      <button type="button" class="cm__toggle" id="toggle" aria-expanded="false" aria-controls="cmBody" aria-label="上下文用量，72% 已用，点开查看明细">
+        <span class="cm__dial" id="dialBox" aria-hidden="true">
+          <svg viewBox="0 0 40 40" id="dialSvg"></svg>
+          <span class="cm__dialnum" id="dialNum">72%</span>
+        </span>
+        <span class="cm__labels" aria-hidden="true">
+          <span class="cm__idle">72% 已用</span>
+          <span class="cm__meta">
+            <span class="cm__title" id="headTitle">上下文用量</span>
+            <span class="cm__sub" id="headSub">92,000 / 128,000 tokens</span>
+          </span>
+        </span>
+        <span class="cm__chev" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5.5 9.2L12 15.6l6.5-6.4"/>
+          </svg>
+        </span>
+      </button>
+      <div class="cm__body" id="cmBody" role="group" aria-label="上下文用量明细"></div>
+    </div>
+  </div>
+  <span class="sr" id="sr" aria-live="polite"></span>
+</div>
+<script>
+(() => {
+  const BUDGET = 128000, USED = 92000, REMAIN = BUDGET - USED;
+  const TOTAL_TICKS = 48;
+  const ROWS = [
+    { name: '对话', value: 52600, color: '#d3a573', ticks: 20 },
+    { name: '文件', value: 21400, color: '#86b892', ticks: 8 },
+    { name: '工具调用', value: 14800, color: '#c98f86', ticks: 6 },
+    { name: '指令', value: 3200, color: '#e9d6b8', ticks: 1 }
+  ];
+  const fmt = n => n.toLocaleString('en-US');
+  const pctOf = n => Math.round(n / BUDGET * 100);
+
+  const root = document.getElementById('cm');
+  const toggle = document.getElementById('toggle');
+  const body = document.getElementById('cmBody');
+  const dialSvg = document.getElementById('dialSvg');
+  const dialBox = document.getElementById('dialBox');
+  const dialNum = document.getElementById('dialNum');
+  const headTitle = document.getElementById('headTitle');
+  const headSub = document.getElementById('headSub');
+  const sr = document.getElementById('sr');
+
+  /* 48 段刻度环：已用 72%（35 段）按四类占比分色，其余 13 段为轨道色 */
+  const ticks = [];
+  const NS = 'http://www.w3.org/2000/svg';
+  let usedCursor = 0;
+  ROWS.forEach((r, ri) => {
+    for (let k = 0; k < r.ticks; k++) {
+      const i = usedCursor++;
+      const el = document.createElementNS(NS, 'line');
+      el.setAttribute('x1', '20'); el.setAttribute('y1', '2.4');
+      el.setAttribute('x2', '20'); el.setAttribute('y2', '6.1');
+      el.setAttribute('transform', 'rotate(' + (i * 360 / TOTAL_TICKS) + ' 20 20)');
+      el.setAttribute('stroke', r.color);
+      el.setAttribute('stroke-width', '1.5');
+      el.setAttribute('stroke-linecap', 'round');
+      dialSvg.appendChild(el);
+      ticks.push({ el, seg: ri });
+    }
+  });
+  for (let i = usedCursor; i < TOTAL_TICKS; i++) {
+    const el = document.createElementNS(NS, 'line');
+    el.setAttribute('x1', '20'); el.setAttribute('y1', '2.4');
+    el.setAttribute('x2', '20'); el.setAttribute('y2', '6.1');
+    el.setAttribute('transform', 'rotate(' + (i * 360 / TOTAL_TICKS) + ' 20 20)');
+    el.setAttribute('stroke', 'rgba(246,239,228,.16)');
+    el.setAttribute('stroke-width', '1.5');
+    el.setAttribute('stroke-linecap', 'round');
+    dialSvg.appendChild(el);
+  }
+
+  /* 4 行数据 */
+  const rowEls = ROWS.map((r, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cm__row';
+    btn.dataset.i = i;
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-label', r.name + '，' + fmt(r.value) + ' tokens，占预算 ' + pctOf(r.value) + '%');
+    btn.innerHTML =
+      '<span class="cm__dot" style="background:' + r.color + '"></span>' +
+      '<span class="cm__name">' + r.name + '</span>' +
+      '<span class="cm__bar"><i style="width:' + (r.value / BUDGET * 100).toFixed(2) + '%;background:' + r.color + '"></i></span>' +
+      '<span class="cm__val">' + fmt(r.value) + '</span>';
+    body.appendChild(btn);
+    return btn;
+  });
+  const avail = document.createElement('div');
+  avail.className = 'cm__avail';
+  avail.innerHTML = '<span>剩余</span><span>' + fmt(REMAIN) + ' tokens</span>';
+  body.appendChild(avail);
+
+  let open = false;
+  let pinned = -1;
+  let hover = -1;
+  let hoverArmed = false; /* 展开后要等指针真的移动过才响应悬停，避免点开瞬间光标压在某行上误切换 */
+
+  function applyDial(focusSeg) {
+    ticks.forEach(t => {
+      t.el.style.opacity = (focusSeg === -1 || t.seg === focusSeg) ? '1' : '.22';
+    });
+  }
+  function renderHeader() {
+    const i = hover >= 0 ? hover : pinned;
+    if (i < 0) {
+      headTitle.textContent = '上下文用量';
+      headSub.textContent = fmt(USED) + ' / ' + fmt(BUDGET) + ' tokens';
+      dialNum.textContent = '72%';
+      applyDial(-1);
+      return;
+    }
+    const r = ROWS[i];
+    const pct = pctOf(r.value) + '%';
+    headTitle.textContent = pct;
+    headSub.textContent = r.name + ' / ' + fmt(r.value) + ' tokens';
+    dialNum.textContent = pct;
+    applyDial(i);
+  }
+  function renderRows() {
+    rowEls.forEach((el, i) => {
+      el.classList.toggle('is-pin', pinned === i);
+      el.setAttribute('aria-pressed', pinned === i ? 'true' : 'false');
+    });
+  }
+  function setOpen(v) {
+    open = v;
+    hoverArmed = false;
+    root.classList.remove('is-armed');
+    root.classList.toggle('is-open', v);
+    toggle.setAttribute('aria-expanded', String(v));
+    toggle.setAttribute('aria-label', v ? '收起上下文用量明细' : '上下文用量，72% 已用，点开查看明细');
+    if (!v) {
+      pinned = -1;
+      hover = -1;
+      renderRows();
+    }
+    renderHeader();
+    sr.textContent = v ? '已展开上下文用量明细' : '已收起上下文用量明细';
+  }
+
+  toggle.addEventListener('click', () => setOpen(!open));
+  body.addEventListener('pointermove', e => {
+    if (!open) return;
+    if (!hoverArmed) { hoverArmed = true; root.classList.add('is-armed'); }
+    const row = e.target.closest ? e.target.closest('.cm__row') : null;
+    if (!row) return;
+    const i = rowEls.indexOf(row);
+    if (i >= 0 && hover !== i) { hover = i; renderHeader(); }
+  }, { passive: true });
+
+  rowEls.forEach((el, i) => {
+    el.addEventListener('pointerenter', () => {
+      if (!open || !hoverArmed) return;
+      hover = i; renderHeader();
+    });
+    el.addEventListener('pointerleave', () => {
+      if (hover === i) { hover = -1; renderHeader(); }
+    });
+    el.addEventListener('focus', () => {
+      if (!open) return;
+      hover = i; renderHeader();
+    });
+    el.addEventListener('blur', () => {
+      if (hover === i) { hover = -1; renderHeader(); }
+    });
+    el.addEventListener('click', () => {
+      pinned = pinned === i ? -1 : i;
+      renderRows();
+      renderHeader();
+      const r = ROWS[i];
+      sr.textContent = pinned === i
+        ? '已钉住 ' + r.name + '，占预算 ' + pctOf(r.value) + '%，' + fmt(r.value) + ' tokens'
+        : '已取消钉住，恢复总览';
+    });
+  });
+
+  /* 键盘：展开后 ↑↓ 在数据行间切换，Esc 收起并回到胶囊按钮 */
+  body.addEventListener('keydown', e => {
+    if (!open) return;
+    const cur = rowEls.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (cur < 0) { rowEls[e.key === 'ArrowDown' ? 0 : rowEls.length - 1].focus(); return; }
+      const nxt = (cur + (e.key === 'ArrowDown' ? 1 : -1) + rowEls.length) % rowEls.length;
+      rowEls[nxt].focus();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && open) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  document.addEventListener('pointerdown', e => {
+    if (open && !root.contains(e.target)) setOpen(false);
+  });
+
+  renderRows();
+  renderHeader();
+})();
+</script>
+</body>
+</html>

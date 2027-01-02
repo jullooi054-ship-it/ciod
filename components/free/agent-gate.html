@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>代理授权卡 · Agent Gate（原创扁平变体）</title>
+<!--
+  原创变体：代理授权卡（Agent Gate）
+  只参考公开演示的交互机制：选择授权范围 → 允许/拒绝 → 卡片收拢成结果胶囊 → 撤销恢复。
+  中文文案、文件夹图形、配色与代码从零原创；透明宿主、扁平轻薄皮肤。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.62);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+    --ok:#86b892;
+    --bad:#d47a6b;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .ag{
+    position:relative;width:min(348px,calc(100vw - 32px));height:180px;border-radius:22px;overflow:hidden;isolation:isolate;
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:0 12px 26px -20px rgba(0,0,0,.45);
+    color:var(--ink);
+    transition:height .28s cubic-bezier(.16,.9,.2,1);
+  }
+  .ag::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:4;
+    background:linear-gradient(108deg,transparent 42%,rgba(255,244,228,.045) 50%,transparent 58%);
+    background-size:250% 100%;background-position:130% 0;
+    animation:agSheen 8.6s ease-in-out infinite;
+  }
+  @keyframes agSheen{0%,30%{background-position:130% 0}70%,100%{background-position:-55% 0}}
+  .ag.is-result{height:88px}
+  .ag__top{
+    height:88px;padding:0 18px 0 20px;display:flex;align-items:center;gap:14px;position:relative;z-index:1;
+  }
+  .ag__folder{position:relative;flex:0 0 44px;width:44px;height:42px;display:grid;place-items:center}
+  .ag__folder svg{display:block;width:42px;height:38px;overflow:visible}
+  .ag__folder .ag__tab{fill:#d9a05c}
+  .ag__folder .ag__body{fill:#efb969}
+  .ag__folder .ag__lip{fill:#f7ca82}
+  .ag__badge{
+    position:absolute;right:-4px;bottom:-3px;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;
+    border:2px solid var(--surface);color:#1d1713;opacity:0;transform:scale(.5);
+    transition:opacity .14s ease,transform .2s cubic-bezier(.2,1.35,.3,1);
+  }
+  .ag__badge svg{width:10px;height:10px;display:block}
+  .ag.is-result .ag__badge{opacity:1;transform:scale(1)}
+  .ag[data-result="allowed"] .ag__badge{background:var(--ok)}
+  .ag[data-result="denied"] .ag__badge{background:var(--bad)}
+  .ag__copy{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:4px}
+  .ag__title{font-size:14.5px;font-weight:650;letter-spacing:.01em;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ag__sub{font-size:12px;font-weight:500;letter-spacing:.005em;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ag__undo{
+    flex:0 0 36px;width:36px;height:36px;margin-left:4px;border:0;border-radius:50%;padding:0;
+    display:grid;place-items:center;background:rgba(243,232,218,.08);color:var(--ink);cursor:pointer;
+    opacity:0;transform:scale(.86);pointer-events:none;
+    transition:opacity .18s ease .12s,transform .2s cubic-bezier(.2,1.2,.3,1) .1s,background-color .15s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .ag__undo svg{width:16px;height:16px;display:block}
+  .ag__undo:hover{background:rgba(243,232,218,.14)}
+  .ag__undo:active{transform:scale(.96)}
+  .ag.is-result .ag__undo{opacity:1;transform:scale(1);pointer-events:auto}
+  .ag__undo:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+  .ag__controls{
+    padding:0 16px 14px;display:flex;flex-direction:column;gap:6px;position:relative;z-index:1;
+    opacity:1;transform:translateY(0);transition:opacity .16s ease,transform .24s ease;
+  }
+  .ag.is-result .ag__controls{opacity:0;transform:translateY(6px);pointer-events:none}
+  .ag__scopes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .ag__scope{
+    height:36px;border:0;border-radius:11px;padding:0 8px;margin:0;background:transparent;color:var(--muted);
+    font:inherit;font-size:12.5px;font-weight:600;letter-spacing:.01em;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+    transition:background-color .16s ease,color .16s ease,transform .12s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .ag__scope svg{width:13px;height:13px;display:block;flex:0 0 13px}
+  .ag__scope:hover{color:var(--ink);background:rgba(243,232,218,.05)}
+  .ag__scope[aria-checked="true"]{background:var(--surface-2);color:var(--ink)}
+  .ag__scope:active{transform:scale(.985)}
+  .ag__scope:focus-visible{outline:2px solid var(--copper);outline-offset:1px}
+  .ag__actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ag__btn{
+    height:36px;border:0;border-radius:11px;padding:0 12px;margin:0;font:inherit;font-size:13px;font-weight:650;letter-spacing:.02em;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;
+    transition:background-color .15s ease,transform .12s ease,filter .15s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .ag__btn svg{width:13px;height:13px;display:block}
+  .ag__btn--deny{background:var(--surface-2);color:var(--ink)}
+  .ag__btn--deny:hover{background:#342a23}
+  .ag__btn--allow{background:var(--ink);color:#211b17}
+  .ag__btn--allow:hover{filter:brightness(.96)}
+  .ag__btn:active{transform:scale(.98)}
+  .ag__btn:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+  .ag.is-result .ag__btn,.ag.is-result .ag__scope{pointer-events:none}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (max-width:380px){
+    .ag__top{padding:0 14px 0 16px;gap:11px}
+    .ag__controls{padding:0 12px 13px;gap:6px}
+    .ag__scopes{gap:5px}
+    .ag__actions{gap:6px}
+    .ag__title{font-size:14px}
+    .ag__sub{font-size:11.5px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .ag,.ag::after,.ag__badge,.ag__undo,.ag__controls,.ag__scope,.ag__btn{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="ag" id="ag" data-result="ask" role="group" aria-label="代理读取授权">
+    <div class="ag__top">
+      <div class="ag__folder" aria-hidden="true">
+        <svg viewBox="0 0 44 38" fill="none">
+          <path class="ag__tab" d="M3 7.5C3 5 4.9 3 7.5 3h9.2c1.5 0 2.9.7 3.7 2l1.5 2.3H3z"/>
+          <rect class="ag__body" x="3" y="8" width="38" height="26" rx="5"/>
+          <path class="ag__lip" d="M3 10h31.5c3.2 0 5.5 1.8 6.2 4.6L43 24.6c.9 3.2-1.5 5.9-4.6 5.9H8c-2.8 0-5-2.2-5-5z" opacity=".9"/>
+        </svg>
+        <span class="ag__badge" id="agBadge" aria-hidden="true">
+          <svg id="agBadgeIcon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.4 6.3 4.9 8.7 9.6 3.5"/>
+          </svg>
+        </span>
+      </div>
+      <div class="ag__copy" aria-live="polite">
+        <div class="ag__title" id="agTitle">允许读取项目文件？</div>
+        <div class="ag__sub" id="agSub">工作区助手想查看你的项目笔记</div>
+      </div>
+      <button type="button" class="ag__undo" id="agUndo" aria-label="撤销刚才的选择" tabindex="-1">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.2 5.2H9a3.4 3.4 0 0 1 0 6.8H6.6"/>
+          <path d="M6.3 2.9 4 5.2l2.3 2.3"/>
+        </svg>
+      </button>
+    </div>
+    <div class="ag__controls" id="agControls">
+      <div class="ag__scopes" role="radiogroup" aria-label="授权范围">
+        <button type="button" class="ag__scope" role="radio" aria-checked="true" data-scope="once">
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><circle cx="7" cy="7" r="4.9"/><path d="M7 4.5V7l1.8 1.1"/></svg>
+          仅本次
+        </button>
+        <button type="button" class="ag__scope" role="radio" aria-checked="false" data-scope="session">
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="2.6" width="9.4" height="7" rx="1.8"/><path d="M4.6 11.4h4.8M6.2 9.8v1.6M7.8 9.8v1.6"/></svg>
+          本次会话
+        </button>
+      </div>
+      <div class="ag__actions">
+        <button type="button" class="ag__btn ag__btn--deny" id="agDeny">拒绝</button>
+        <button type="button" class="ag__btn ag__btn--allow" id="agAllow">允许</button>
+      </div>
+    </div>
+    <span class="sr" id="agSr" role="status"></span>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('ag');
+  const title = document.getElementById('agTitle');
+  const sub = document.getElementById('agSub');
+  const badge = document.getElementById('agBadge');
+  const badgeIcon = document.getElementById('agBadgeIcon');
+  const undo = document.getElementById('agUndo');
+  const controls = document.getElementById('agControls');
+  const allowBtn = document.getElementById('agAllow');
+  const sr = document.getElementById('agSr');
+  const scopes = [...root.querySelectorAll('.ag__scope')];
+
+  const COPY = {
+    ask: ['允许读取项目文件？', '工作区助手想查看你的项目笔记'],
+    allowed: ['已允许', '仅本次有效'],
+    allowedSession: ['已允许', '本次会话内有效'],
+    denied: ['已拒绝', '未授予访问权限']
+  };
+  const ICON = {
+    check: '<path d="M2.4 6.3 4.9 8.7 9.6 3.5"/>',
+    cross: '<path d="M3 3l6 6M9 3 3 9"/>'
+  };
+
+  let scope = 'once';
+  let mode = 'ask';
+
+  function render(focusBack = true) {
+    root.classList.toggle('is-result', mode !== 'ask');
+    root.dataset.result = mode;
+    controls.inert = mode !== 'ask';
+    if (mode === 'ask') {
+      title.textContent = COPY.ask[0];
+      sub.textContent = COPY.ask[1];
+      undo.tabIndex = -1;
+      controls.removeAttribute('aria-hidden');
+      if (focusBack) allowBtn.focus({preventScroll: true});
+    } else if (mode === 'allowed') {
+      title.textContent = COPY.allowed[0];
+      sub.textContent = scope === 'session' ? COPY.allowedSession[1] : COPY.allowed[1];
+      undo.tabIndex = 0;
+      controls.setAttribute('aria-hidden', 'true');
+    } else {
+      title.textContent = COPY.denied[0];
+      sub.textContent = COPY.denied[1];
+      undo.tabIndex = 0;
+      controls.setAttribute('aria-hidden', 'true');
+    }
+    const ok = mode === 'allowed';
+    badgeIcon.innerHTML = mode === 'denied' ? ICON.cross : ICON.check;
+    sr.textContent = mode === 'ask' ? '已返回授权选择' : title.textContent + '，' + sub.textContent;
+  }
+
+  scopes.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (mode !== 'ask') return;
+      scope = btn.dataset.scope;
+      scopes.forEach(b => b.setAttribute('aria-checked', String(b === btn)));
+    });
+  });
+
+  allowBtn.addEventListener('click', () => {
+    if (mode !== 'ask') return;
+    mode = 'allowed';
+    render();
+    undo.focus({preventScroll: true});
+  });
+
+  document.getElementById('agDeny').addEventListener('click', () => {
+    if (mode !== 'ask') return;
+    mode = 'denied';
+    render();
+    undo.focus({preventScroll: true});
+  });
+
+  undo.addEventListener('click', () => {
+    if (mode === 'ask') return;
+    mode = 'ask';
+    render();
+  });
+
+  render(false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>左滑行 · Swipe Row（原创变体）</title>
+<!--
+  原创变体：Swipe Row（左滑行）
+  仅参考公开演示的交互机制：360×64 行卡片左滑露出 2 个 80px 按钮（归档/删除）；
+  3px 死区后 1:1 跟手，<80px 松手弹回，≥80px 吸附到 -160；拖过 160 后有橡皮筋阻尼，
+  越过约 250px 进入删除确认，松手整行滑走约 190ms 再收起高度 200ms；
+  点按行也可展开/收起，方向键左右同样可用。材质、文案、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --ivory:#f7efe2;
+    --brass:#c89e68;
+    --brass-hot:#f0c78c;
+    --drawer:#4d4136;
+    --danger:#b0483d;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .swipe{width:min(360px,calc(100vw - 36px));display:flex;flex-direction:column;align-items:stretch}
+  .rows{position:relative;width:100%}
+  .rw{
+    height:64px;margin-bottom:8px;overflow:hidden;border-radius:16px;
+    transition:height 200ms cubic-bezier(.35,.05,.25,1),margin-bottom 200ms cubic-bezier(.35,.05,.25,1),opacity 200ms ease;
+    will-change:height;
+  }
+  .rw.is-gone{height:0;margin-bottom:0;opacity:0;pointer-events:none}
+  .row{
+    position:relative;width:100%;height:64px;border-radius:16px;overflow:hidden;
+    touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+    outline:none;
+    box-shadow:0 14px 20px -18px rgba(44,30,20,.55),0 5px 8px -7px rgba(44,30,20,.34);
+  }
+  .row:focus-visible .surf{box-shadow:0 0 0 2px var(--host-bg),0 0 0 4px rgba(200,158,104,.98),inset 0 1px 0 rgba(255,243,224,.2)}
+  .rail{
+    position:absolute;inset:0;z-index:1;display:flex;justify-content:flex-end;
+    background:linear-gradient(180deg,#57493c 0%,var(--drawer) 100%);
+    will-change:transform;transform:translate3d(160px,0,0);
+  }
+  .rail::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(102deg,transparent 38%,rgba(255,240,216,.07) 49%,transparent 60%);
+  }
+  .act{
+    position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    width:80px;height:64px;padding:0;margin:0;border:0;cursor:pointer;outline:none;
+    color:#fff6e8;font:inherit;font-size:11px;font-weight:650;letter-spacing:.03em;line-height:1;
+    background:transparent;-webkit-tap-highlight-color:transparent;
+    transition:filter .15s ease;
+  }
+  .act:active{filter:brightness(.92)}
+  .act svg{display:block;width:20px;height:20px}
+  .act--del{
+    background:linear-gradient(180deg,#c05a4d 0%,var(--danger) 62%,#96382f 100%);
+    box-shadow:inset 1px 0 0 rgba(0,0,0,.16),inset 0 1px 0 rgba(255,225,210,.22);
+    will-change:transform;
+  }
+  .act:focus-visible{box-shadow:inset 0 0 0 2px rgba(255,240,214,.95)}
+  .surf{
+    position:absolute;inset:0;z-index:2;display:flex;align-items:center;gap:10px;
+    padding:0 14px;border-radius:16px;cursor:grab;
+    color:var(--ivory);
+    background:
+      radial-gradient(120% 160% at 14% 0%,rgba(255,238,212,.13),transparent 48%),
+      linear-gradient(180deg,#3a312b 0%,#27201c 55%,#1b1512 100%);
+    box-shadow:
+      0 0 0 1px rgba(201,160,107,.5),
+      inset 0 1px 0 rgba(255,243,224,.2),
+      inset 0 -1px 0 rgba(0,0,0,.46);
+    will-change:transform;transform:translate3d(0,0,0);
+  }
+  .row.is-drag .surf{cursor:grabbing}
+  .surf::after{
+    content:"";position:absolute;inset:0;border-radius:16px;pointer-events:none;
+    background:linear-gradient(108deg,transparent 34%,rgba(255,244,226,.07) 47%,transparent 60%);
+    background-size:240% 100%;background-position:128% 0;animation:glint 8.2s ease-in-out infinite;
+  }
+  .row:nth-child(2) .surf::after{animation-delay:-2.6s}
+  .row:nth-child(3) .surf::after{animation-delay:-5.1s}
+  @keyframes glint{0%,30%{background-position:128% 0}70%,100%{background-position:-48% 0}}
+  .row.snap .surf,.row.snap .rail,.row.snap .act--del{transition:transform 300ms cubic-bezier(.22,.86,.26,1)}
+  .row.leave .surf,.row.leave .rail,.row.leave .act--del{transition:transform 190ms cubic-bezier(.3,.72,.3,1)}
+  .ico{
+    position:relative;z-index:1;display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:10px;
+    color:var(--brass-hot);background:rgba(246,238,223,.07);
+    box-shadow:inset 0 1px 0 rgba(255,243,224,.12),inset 0 0 0 1px rgba(201,160,107,.26);
+  }
+  .ico svg{display:block;width:19px;height:19px}
+  .txt{position:relative;z-index:1;flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .t1{font-size:14px;font-weight:650;letter-spacing:.01em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .t2{font-size:12px;font-weight:500;letter-spacing:.01em;line-height:1.2;color:rgba(246,238,223,.58);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta{position:relative;z-index:1;flex:0 0 auto;font-size:12px;font-weight:600;letter-spacing:.02em;color:rgba(246,238,223,.74);font-variant-numeric:tabular-nums}
+  .empty{
+    display:none;width:100%;height:64px;border-radius:16px;align-items:center;justify-content:center;gap:12px;
+    border:1px dashed rgba(140,110,82,.5);color:#7d6c5b;font-size:13px;
+  }
+  .empty.is-on{display:flex}
+  .reset{
+    height:32px;padding:0 14px;border:0;border-radius:10px;cursor:pointer;font:inherit;font-size:12px;font-weight:700;letter-spacing:.04em;
+    color:var(--ivory);background:linear-gradient(180deg,#3a312b,#221b17);
+    box-shadow:0 0 0 1px rgba(201,160,107,.5),inset 0 1px 0 rgba(255,243,224,.2);
+    transition:transform .15s cubic-bezier(.23,1,.32,1);
+  }
+  .reset:active{transform:scale(.96)}
+  @media (prefers-reduced-motion:reduce){
+    .surf::after{animation:none;display:none}
+    .rw,.row.snap .surf,.row.snap .rail,.row.snap .act--del,.row.leave .surf,.row.leave .rail,.row.leave .act--del{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="swipe" id="swipe">
+    <div class="rows" id="rows">
+      <div class="rw">
+        <div class="row" tabindex="0" role="group" aria-label="审阅设计稿，左滑显示操作">
+          <div class="rail" aria-hidden="true">
+            <button type="button" class="act act--arch" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.6"/><path d="M5 9v9.2c0 .9 0 1.4.3 1.7.2.3.7.4 1.6.4h10.2c.9 0 1.4 0 1.6-.4.3-.3.3-.8.3-1.7V9"/><path d="M10 13h4"/></svg>
+              <span>归档</span>
+            </button>
+            <button type="button" class="act act--del" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5.6c0-.9 0-1.4.3-1.7.3-.3.8-.4 1.7-.4h2c.9 0 1.4 0 1.7.4.3.3.3.8.3 1.7V7"/><path d="M6.5 7l.8 11.3c.1 1.2 0 1.8.4 2.2.3.3.8.5 2 .5h4.6c1.2 0 1.7-.2 2-.5.4-.4.3-1 .4-2.2L17.5 7"/><path d="M10 11v6M14 11v6"/></svg>
+              <span>删除</span>
+            </button>
+          </div>
+          <div class="surf">
+            <span class="ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.2"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8 14h4M8 17h7"/></svg>
+            </span>
+            <span class="txt"><span class="t1">审阅设计稿</span><span class="t2">2 分钟前修改</span></span>
+            <span class="meta">9:41</span>
+          </div>
+        </div>
+      </div>
+      <div class="rw">
+        <div class="row" tabindex="0" role="group" aria-label="飞往里斯本的航班，左滑显示操作">
+          <div class="rail" aria-hidden="true">
+            <button type="button" class="act act--arch" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.6"/><path d="M5 9v9.2c0 .9 0 1.4.3 1.7.2.3.7.4 1.6.4h10.2c.9 0 1.4 0 1.6-.4.3-.3.3-.8.3-1.7V9"/><path d="M10 13h4"/></svg>
+              <span>归档</span>
+            </button>
+            <button type="button" class="act act--del" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5.6c0-.9 0-1.4.3-1.7.3-.3.8-.4 1.7-.4h2c.9 0 1.4 0 1.7.4.3.3.3.8.3 1.7V7"/><path d="M6.5 7l.8 11.3c.1 1.2 0 1.8.4 2.2.3.3.8.5 2 .5h4.6c1.2 0 1.7-.2 2-.5.4-.4.3-1 .4-2.2L17.5 7"/><path d="M10 11v6M14 11v6"/></svg>
+              <span>删除</span>
+            </button>
+          </div>
+          <div class="surf">
+            <span class="ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 13.5l-6.8 2.1 2.2-4.6 2.5-.6 3.3-6.1c.4-.7 1.3-1 1.9-.6.7.4.9 1.2.5 1.9l-3.2 6.2 1.9 1.7 3.4-1.3.9 1.5-4.1 1.6-1.2 3.4-1.3-.1-.4-3.1z"/></svg>
+            </span>
+            <span class="txt"><span class="t1">飞往里斯本的航班</span><span class="t2">登机口改为 B12</span></span>
+            <span class="meta">周二</span>
+          </div>
+        </div>
+      </div>
+      <div class="rw">
+        <div class="row" tabindex="0" role="group" aria-label="发票 1042，左滑显示操作">
+          <div class="rail" aria-hidden="true">
+            <button type="button" class="act act--arch" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.6"/><path d="M5 9v9.2c0 .9 0 1.4.3 1.7.2.3.7.4 1.6.4h10.2c.9 0 1.4 0 1.6-.4.3-.3.3-.8.3-1.7V9"/><path d="M10 13h4"/></svg>
+              <span>归档</span>
+            </button>
+            <button type="button" class="act act--del" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5.6c0-.9 0-1.4.3-1.7.3-.3.8-.4 1.7-.4h2c.9 0 1.4 0 1.7.4.3.3.3.8.3 1.7V7"/><path d="M6.5 7l.8 11.3c.1 1.2 0 1.8.4 2.2.3.3.8.5 2 .5h4.6c1.2 0 1.7-.2 2-.5.4-.4.3-1 .4-2.2L17.5 7"/><path d="M10 11v6M14 11v6"/></svg>
+              <span>删除</span>
+            </button>
+          </div>
+          <div class="surf">
+            <span class="ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-3-2-2 2-2-2-2 2-2-2-3 2V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+            </span>
+            <span class="txt"><span class="t1">发票 #1042</span><span class="t2">还有 3 天到期</span></span>
+            <span class="meta">¥1,280</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="empty" id="empty"><span>列表已清空</span><button type="button" class="reset" id="reset">重新载入</button></div>
+  </div>
+</div>
+<script>
+(() => {
+  const OPEN_AT = 160, SNAP = 80, RUB = 0.55, COMMIT_RAW = 250, MAX_D = 232;
+  const rowsBox = document.getElementById('rows');
+  const empty = document.getElementById('empty');
+  const resetBtn = document.getElementById('reset');
+  const initialHTML = rowsBox.innerHTML;
+
+  let items = [];                 // {rw,row,surf,rail,del,arch,d,open}
+  let drag = null, suppressClickUntil = 0;
+
+  function collect() {
+    items = [...rowsBox.querySelectorAll('.rw')].map(rw => {
+      const row = rw.querySelector('.row');
+      return {
+        rw, row,
+        surf: row.querySelector('.surf'),
+        rail: row.querySelector('.rail'),
+        del: row.querySelector('.act--del'),
+        arch: row.querySelector('.act--arch'),
+        d: 0, open: false
+      };
+    });
+  }
+  function setButtons(it, on) {
+    it.rail.setAttribute('aria-hidden', on ? 'false' : 'true');
+    it.arch.tabIndex = on ? 0 : -1;
+    it.del.tabIndex = on ? 0 : -1;
+  }
+  function apply(it, d) {
+    d = Math.max(0, Math.min(MAX_D, d));
+    it.d = d;
+    const surfTx = -d;
+    let railTx, delTx;
+    if (d <= OPEN_AT) {
+      railTx = OPEN_AT - d;
+      delTx = 0;
+    } else {
+      railTx = 0;
+      delTx = -Math.min(24, (d - OPEN_AT) * 0.45);
+    }
+    it.surf.style.transform = 'translate3d(' + surfTx.toFixed(2) + 'px,0,0)';
+    it.rail.style.transform = 'translate3d(' + railTx.toFixed(2) + 'px,0,0)';
+    it.del.style.transform = 'translate3d(' + delTx.toFixed(2) + 'px,0,0)';
+  }
+  function setOpen(it, open, animate) {
+    if (!it || !it.rw.isConnected) return;
+    it.open = open;
+    it.row.classList.toggle('snap', !!animate);
+    it.row.classList.remove('is-drag', 'leave');
+    apply(it, open ? OPEN_AT : 0);
+    setButtons(it, open);
+    if (animate) {
+      clearTimeout(it._snapT);
+      it._snapT = setTimeout(() => {
+        it.row.classList.remove('snap');
+        if (!it.open) apply(it, 0);
+      }, 320);
+    }
+  }
+  function closeOthers(except) {
+    items.forEach(it => { if (it !== except && it.open) setOpen(it, false, true); });
+  }
+  function removeItem(it) {
+    if (!it || !it.rw.isConnected || it.removing) return;
+    it.removing = true;
+    closeOthers(null);
+    it.row.classList.remove('snap', 'is-drag');
+    it.row.classList.add('leave');
+    it.rail.style.transform = 'translate3d(0,0,0)';
+    it.del.style.transform = 'translate3d(0,0,0)';
+    it.surf.style.transform = 'translate3d(-' + (it.row.offsetWidth + 8) + 'px,0,0)';
+    setButtons(it, false);
+    setTimeout(() => {
+      it.rw.classList.add('is-gone');
+      setTimeout(() => {
+        it.rw.style.display = 'none';
+        it.rw.setAttribute('aria-hidden', 'true');
+        const alive = items.filter(x => x.rw.isConnected && x.rw.style.display !== 'none').length;
+        if (!alive) empty.classList.add('is-on');
+      }, 210);
+    }, 190);
+  }
+
+  rowsBox.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest('.act')) return;
+    const surf = e.target.closest('.surf');
+    if (!surf) return;
+    const it = items.find(x => x.surf === surf);
+    if (!it || it.removing) return;
+    closeOthers(it);
+    drag = {
+      it, id: e.pointerId, sx: e.clientX, sy: e.clientY,
+      startD: it.open ? OPEN_AT : 0,
+      locked: false, cancelled: false, moved: false, raw: 0
+    };
+    it.row.classList.remove('snap');
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+
+  function onMove(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.locked) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { cancelDrag(); return; }
+      if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+        drag.locked = true; drag.moved = true;
+        drag.it.row.classList.add('is-drag');
+        try { drag.it.row.setPointerCapture(drag.id); } catch (err) {}
+      } else return;
+    }
+    if (e.cancelable) e.preventDefault();
+    const raw = drag.startD - dx;            // 向左拖 → 数值增大
+    drag.raw = raw;
+    let d;
+    if (raw <= OPEN_AT) d = Math.max(0, raw);
+    else d = OPEN_AT + (raw - OPEN_AT) * RUB;
+    apply(drag.it, d);
+  }
+  function cancelDrag() {
+    if (!drag) return;
+    const it = drag.it;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    it.row.classList.remove('is-drag');
+    try { it.row.releasePointerCapture(drag.id); } catch (err) {}
+    setOpen(it, it.open, true);
+    drag = null;
+  }
+  function onUp(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const d = drag, it = d.it;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    try { it.row.releasePointerCapture(d.id); } catch (err) {}
+    it.row.classList.remove('is-drag');
+    drag = null;
+    if (!d.moved) return;                    // 没锁横移：交给 click 切换
+    suppressClickUntil = performance.now() + 280;
+    if (d.raw >= COMMIT_RAW) {
+      // 继续滑出并收起
+      it.row.classList.add('leave');
+      apply(it, MAX_D);
+      setTimeout(() => removeItem(it), 60);
+      return;
+    }
+    if (d.raw >= SNAP) setOpen(it, true, true);
+    else setOpen(it, false, true);
+  }
+
+  rowsBox.addEventListener('click', e => {
+    const act = e.target.closest('.act');
+    if (act) {
+      const it = items.find(x => x.row === act.closest('.row'));
+      if (it) removeItem(it);
+      return;
+    }
+    const surf = e.target.closest('.surf');
+    if (!surf) return;
+    if (performance.now() < suppressClickUntil) return;
+    const it = items.find(x => x.surf === surf);
+    if (!it || it.removing) return;
+    if (it.open) setOpen(it, false, true);
+    else { closeOthers(it); setOpen(it, true, true); }
+  });
+
+  rowsBox.addEventListener('keydown', e => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    const it = items.find(x => x.row === row);
+    if (!it) return;
+    if (e.target !== it.surf && !e.target.classList.contains('surf')) {
+      // 操作按钮的键盘事件放行
+      return;
+    }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); closeOthers(it); setOpen(it, true, true); }
+    else if (e.key === 'ArrowRight' || e.key === 'Escape') { e.preventDefault(); setOpen(it, false, true); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (it.open) setOpen(it, false, true); else { closeOthers(it); setOpen(it, true, true); } }
+  });
+
+  document.addEventListener('pointerdown', e => {
+    const inside = e.target.closest('.row');
+    const it = inside ? items.find(x => x.row === inside) : null;
+    items.forEach(x => { if (x !== it && x.open && !x.removing) setOpen(x, false, true); });
+  }, true);
+
+  resetBtn.addEventListener('click', () => {
+    rowsBox.innerHTML = initialHTML;
+    empty.classList.remove('is-on');
+    drag = null;
+    collect();
+  });
+
+  collect();
+})();
+</script>
+</body>
+</html>

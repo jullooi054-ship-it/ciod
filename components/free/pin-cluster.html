@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>罗盘地标盘 · Pin Cluster（原创结构变体）</title>
+<!--
+  原创结构变体：罗盘地标盘（Pin Cluster）
+  只参考公开演示的交互机制：5 个地标绕中心展开/收拢、依次错峰、选中态、导览信息切换。
+  结构改为全铺原创街区地图 + 固定导览条 + 中心玻璃毂键（3 叠片+5 处 ↔ X）+ 46px 命中；代码、地图与地点均从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.13);
+    --copper:#c08b55;
+    --copper-hi:#e6c39a;
+    --spring:cubic-bezier(.34,1.35,.4,1);
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .pc{
+    position:relative;width:min(352px,100%);aspect-ratio:352/296;border-radius:24px;overflow:hidden;color:var(--ink);
+    background:#1c1612;border:1px solid var(--line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 14px 30px -18px rgba(0,0,0,.65);
+    user-select:none;-webkit-user-select:none;outline:none;
+    font-variant-numeric:tabular-nums;
+  }
+  .pc.is-key{outline:2px solid rgba(230,195,154,.75);outline-offset:3px}
+  .pc__map{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+  .pc__spokes{position:absolute;inset:0;pointer-events:none;z-index:1}
+  .pc__spoke{
+    position:absolute;left:50%;top:39.189%;width:34px;height:2px;
+    transform-origin:0 50%;transform:rotate(var(--ang)) translateX(18px) scaleX(0);
+    transition:transform 300ms cubic-bezier(.4,0,.2,1);
+  }
+  .pc__spoke i{display:block;width:100%;height:100%;border-radius:2px;background:linear-gradient(90deg,rgba(230,195,154,.15),rgba(230,195,154,.75))}
+  .pc.is-open .pc__spoke{
+    transform:rotate(var(--ang)) translateX(18px) scaleX(1);
+    transition:transform 420ms cubic-bezier(.22,1.2,.36,1);transition-delay:calc(var(--i) * 24ms);
+  }
+  /* 地标 */
+  .pc__pins{position:absolute;inset:0;pointer-events:none;z-index:3}
+  .pc__pin{
+    position:absolute;left:0;top:0;width:46px;height:46px;margin:0;padding:0;
+    border:0;background:transparent;cursor:pointer;outline:none;pointer-events:none;
+    transform:translate(-50%,-50%) scale(.5);opacity:0;visibility:hidden;
+    transition:transform 300ms cubic-bezier(.4,0,.2,1),opacity 200ms ease,visibility 0s linear 300ms;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .pc.is-open .pc__pin{
+    pointer-events:auto;visibility:visible;opacity:1;transform:translate(-50%,-50%) scale(1);
+    transition:transform 420ms var(--spring),opacity 220ms ease,visibility 0s;
+    transition-delay:calc(var(--i) * 24ms);
+  }
+  .pc__pinbody{
+    position:absolute;left:4px;top:4px;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+    background:var(--c);color:#211b17;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(0,0,0,.18),0 5px 12px -2px rgba(0,0,0,.55);
+    transition:transform 200ms var(--spring),box-shadow 160ms ease;
+  }
+  .pc__pinbody svg{display:block;width:19px;height:19px}
+  .pc__pin:hover .pc__pinbody{transform:scale(1.13)}
+  .pc__pin:active .pc__pinbody{transform:scale(.94);transition-duration:100ms}
+  .pc__pin:focus-visible .pc__pinbody{outline:2px solid rgba(243,232,218,.8);outline-offset:3px}
+  .pc__pin[aria-pressed="true"] .pc__pinbody{
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(0,0,0,.18),0 0 0 2px #201a16,0 0 0 4px var(--copper-hi),0 6px 14px -2px rgba(0,0,0,.6);
+  }
+  .pc__check{
+    position:absolute;right:0;bottom:0;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;
+    background:#211b17;border:1.5px solid var(--copper-hi);color:var(--copper-hi);
+    transform:scale(0);transition:transform 240ms var(--spring);
+  }
+  .pc__check svg{display:block;width:9px;height:9px}
+  .pc__pin[aria-pressed="true"] .pc__check{transform:scale(1)}
+  .pc__pin[aria-pressed="true"] .pc__check{transition-delay:40ms}
+  /* 中心玻璃毂键 */
+  .pc__hub{
+    position:absolute;left:50%;top:39.189%;z-index:4;
+    width:124px;height:46px;margin:0;padding:0;border-radius:23px;cursor:pointer;overflow:hidden;outline:none;
+    transform:translate(-50%,-50%);
+    background:linear-gradient(180deg,rgba(62,50,41,.96),rgba(37,29,24,.97));
+    border:1px solid rgba(243,232,218,.2);color:var(--ink);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(0,0,0,.35),0 8px 18px -6px rgba(0,0,0,.65);
+    transition:width 420ms cubic-bezier(.34,1.48,.64,1),height 420ms cubic-bezier(.34,1.48,.64,1),border-radius 420ms cubic-bezier(.34,1.48,.64,1),background .16s ease,transform .12s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .pc__hub:hover{background:linear-gradient(180deg,rgba(76,61,50,.97),rgba(45,35,29,.97))}
+  .pc__hub:active{transform:translate(-50%,-50%) scale(.94)}
+  .pc__hub:focus-visible{outline:2px solid var(--copper-hi);outline-offset:3px}
+  .pc.is-open .pc__hub{width:32px;height:32px;border-radius:16px}
+  .pc__hubface{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:7px;transition:opacity 140ms ease,transform 180ms ease}
+  .pc.is-open .pc__hubface{opacity:0;transform:scale(.6);pointer-events:none}
+  .pc__stack{position:relative;flex:none;width:32px;height:18px}
+  .pc__tile{position:absolute;top:0;width:18px;height:18px;border-radius:6px;border:1.5px solid #241d18;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+  .pc__tile:nth-child(1){left:0;z-index:3;background:var(--t1,#d49068)}
+  .pc__tile:nth-child(2){left:7px;z-index:2;background:var(--t2,#86b892)}
+  .pc__tile:nth-child(3){left:14px;z-index:1;background:var(--t3,#8ba7bd)}
+  .pc__hubtxt{font-size:12.5px;font-weight:650;letter-spacing:.02em;white-space:nowrap}
+  .pc__hubx{position:absolute;left:50%;top:50%;width:12px;height:12px;opacity:0;transform:translate(-50%,-50%) rotate(-70deg) scale(.5);transition:opacity 160ms ease 80ms,transform 260ms var(--spring) 40ms;pointer-events:none}
+  .pc__hubx::before,.pc__hubx::after{content:"";position:absolute;left:0;top:50%;width:12px;height:1.8px;border-radius:2px;background:var(--ink)}
+  .pc__hubx::before{transform:translateY(-50%) rotate(45deg)}
+  .pc__hubx::after{transform:translateY(-50%) rotate(-45deg)}
+  .pc.is-open .pc__hubx{opacity:1;transform:translate(-50%,-50%) rotate(0) scale(1)}
+  /* 底部导览条 */
+  .pc__nav{
+    position:absolute;left:12px;right:12px;bottom:12px;height:50px;z-index:6;border-radius:16px;
+    background:rgba(26,21,17,.88);border:1px solid rgba(243,232,218,.13);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 18px -10px rgba(0,0,0,.6);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    display:flex;align-items:center;overflow:hidden;padding:0 13px;
+  }
+  .pc__navin{display:flex;align-items:center;gap:9px;width:100%;min-width:0;animation:none}
+  .pc__navin.is-swap{animation:pc-nav 160ms ease-out}
+  @keyframes pc-nav{from{opacity:.3;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .pc__navic{flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;background:rgba(192,139,85,.16);color:var(--copper-hi)}
+  .pc__navic svg{display:block;width:15px;height:15px}
+  .pc__navtxt{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:640;letter-spacing:-.01em;color:var(--ink)}
+  .pc__navtxt.is-default{color:var(--muted);font-weight:560}
+  .pc__navtime{margin-left:auto;flex:none;white-space:nowrap;font-size:11px;letter-spacing:.01em;color:var(--muted)}
+  @media (max-width:420px){
+    .stage{padding:16px}
+    .pc{border-radius:22px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .pc__spoke,.pc__pin,.pc__pinbody,.pc__check,.pc__hub,.pc__hubface,.pc__hubx,.pc__navin{transition:none;animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="pc" id="pc" role="group" aria-label="附近地点罗盘">
+    <svg class="pc__map" viewBox="0 0 352 296" aria-hidden="true">
+      <rect width="352" height="296" fill="#1c1612"/>
+      <!-- 街区底块 -->
+      <g fill="#f3e8da" opacity=".032">
+        <rect x="18" y="18" width="48" height="34" rx="6"/><rect x="72" y="16" width="60" height="26" rx="6"/>
+        <rect x="16" y="64" width="40" height="44" rx="6"/><rect x="62" y="58" width="32" height="28" rx="6"/>
+        <rect x="250" y="18" width="72" height="34" rx="6"/><rect x="292" y="60" width="44" height="40" rx="6"/>
+        <rect x="22" y="158" width="46" height="30" rx="6"/><rect x="250" y="120" width="78" height="38" rx="6"/>
+      </g>
+      <!-- 公园绿地 -->
+      <path d="M268 58c22-9 48-2 56 16 7 17-4 34-22 40-20 6-40-2-46-19-5-15 1-31 12-37z" fill="#2e3a2c" opacity=".82"/>
+      <g fill="#4c5f49" opacity=".55">
+        <circle cx="284" cy="76" r="4"/><circle cx="302" cy="70" r="5"/><circle cx="294" cy="90" r="4.5"/>
+        <circle cx="312" cy="86" r="3.5"/><circle cx="280" cy="92" r="3"/>
+      </g>
+      <!-- 河 -->
+      <path d="M-8 204C58 182 108 210 168 204s118-16 192-2v26c-72-10-128 4-190 8S58 222-8 236z" fill="#233239" opacity=".9"/>
+      <path d="M-8 210C58 188 108 216 168 210s118-16 192-2" fill="none" stroke="#5d777a" stroke-width="1.2" opacity=".4"/>
+      <path d="M20 222c26-6 46 2 72 0M236 218c26-4 52-4 80 0" fill="none" stroke="#8ba7bd" stroke-width="1" opacity=".18" stroke-linecap="round"/>
+      <!-- 街道：底衬 + 铜线 -->
+      <g fill="none" stroke-linecap="round">
+        <path d="M0 122C84 108 188 102 352 84" stroke="#2c231d" stroke-width="7"/>
+        <path d="M0 122C84 108 188 102 352 84" stroke="#c08b55" stroke-width="1.2" opacity=".24"/>
+        <path d="M142 0C148 62 160 144 196 296" stroke="#2c231d" stroke-width="6"/>
+        <path d="M142 0C148 62 160 144 196 296" stroke="#c08b55" stroke-width="1.1" opacity=".22"/>
+        <path d="M34 236C86 184 172 116 300 26" stroke="#2c231d" stroke-width="6"/>
+        <path d="M34 236C86 184 172 116 300 26" stroke="#c08b55" stroke-width="1.1" opacity=".2"/>
+        <path d="M0 48C62 52 112 44 176 48s122 0 176-12" stroke="#f3e8da" stroke-width="1.2" opacity=".08"/>
+        <path d="M60 0C68 44 62 92 74 128s6 60 16 96" stroke="#f3e8da" stroke-width="1" opacity=".07"/>
+        <path d="M296 0C288 36 300 80 286 120s-14 66-6 104" stroke="#f3e8da" stroke-width="1" opacity=".07"/>
+      </g>
+      <!-- 罗盘环 -->
+      <circle cx="176" cy="116" r="74" fill="none" stroke="#f3e8da" stroke-width="1" stroke-dasharray="2 6" opacity=".11"/>
+      <circle cx="176" cy="116" r="88" fill="none" stroke="#c08b55" stroke-width="1" stroke-dasharray="1 10" opacity=".13"/>
+      <g stroke="#f3e8da" stroke-width="1" opacity=".16">
+        <path d="M176 32v6M176 194v6M92 116h6M254 116h6"/>
+      </g>
+      <!-- 路名 -->
+      <g fill="#f3e8da" font-size="5.6" letter-spacing="1.4" opacity=".27" font-family="inherit">
+        <text x="28" y="86">纸 街</text>
+        <text x="238" y="106" transform="rotate(-6 238 106)">北 光 路</text>
+        <text x="92" y="198">河 沿 步 道</text>
+        <text x="148" y="24">松 林 支 路</text>
+      </g>
+    </svg>
+    <div class="pc__spokes" id="pcSpokes" aria-hidden="true"></div>
+    <div class="pc__pins" id="pcPins"></div>
+    <button class="pc__hub" id="pcHub" type="button" aria-expanded="false" aria-label="展开附近 5 处地点">
+      <span class="pc__hubface" aria-hidden="true">
+        <span class="pc__stack" id="pcStack"><i class="pc__tile"></i><i class="pc__tile"></i><i class="pc__tile"></i></span>
+        <span class="pc__hubtxt">5 处</span>
+      </span>
+      <span class="pc__hubx" aria-hidden="true"></span>
+    </button>
+    <div class="pc__nav" aria-live="polite">
+      <div class="pc__navin" id="pcNavIn"></div>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('pc');
+  const hub = document.getElementById('pcHub');
+  const pinsBox = document.getElementById('pcPins');
+  const spokesBox = document.getElementById('pcSpokes');
+  const stack = document.getElementById('pcStack');
+  const navIn = document.getElementById('pcNavIn');
+
+  const CX = 176, CY = 116, R = 74, COUNT = 5;
+  const PLACES = [
+    { name:'松间咖啡', walk:'步行 3 分钟', color:'#d49068', icon:'cup' },
+    { name:'蔷薇园',   walk:'步行 5 分钟', color:'#86b892', icon:'flower' },
+    { name:'北光画廊', walk:'步行 4 分钟', color:'#8ba7bd', icon:'frame' },
+    { name:'河畔小馆', walk:'步行 2 分钟', color:'#d2b274', icon:'bowl' },
+    { name:'纸街书店', walk:'步行 6 分钟', color:'#c98f83', icon:'book' }
+  ];
+  const ICON = {
+    cup: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 8.5h9.2v3.6a4 4 0 0 1-4 4H8.2a4 4 0 0 1-4-4V8.5z"/><path d="M13.4 9.4h1.4a2.1 2.1 0 0 1 0 4.2h-1.4"/><path d="M6.4 5.6c.6-.7.6-1.4 0-2.1M9.2 5.6c.6-.7.6-1.4 0-2.1"/></svg>`,
+    flower: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="6.2" r="2.5"/><circle cx="6.3" cy="9" r="2.5"/><circle cx="13.7" cy="9" r="2.5"/><circle cx="8" cy="12.8" r="2.5"/><circle cx="12" cy="12.8" r="2.5"/><circle cx="10" cy="9.6" r="1.5" fill="currentColor" stroke="none"/></svg>`,
+    frame: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3.6" y="4.6" width="12.8" height="10.8" rx="1.6"/><path d="M5.4 13.2l3-3.4 2.3 2.3 1.8-2 2.2 3.1" stroke-linecap="round"/><circle cx="7.4" cy="8" r=".9" fill="currentColor" stroke="none"/></svg>`,
+    bowl: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 9.2h13.2c0 3.9-2.6 6.6-6.6 6.6s-6.6-2.7-6.6-6.6z"/><path d="M8.4 6.3c0-1 .8-1.3.8-2.3M11.4 6.3c0-1 .8-1.3.8-2.3"/></svg>`,
+    book: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5.6c-1.5-1-3.4-1.2-5.4-1v10c2-.2 3.9 0 5.4 1 1.5-1 3.4-1.2 5.4-1v-10c-2-.2-3.9 0-5.4 1z"/><path d="M10 5.6v10"/></svg>`,
+    compass: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.6"/><path d="M12.6 7.4l-1.5 3.7-3.7 1.5 1.5-3.7 3.7-1.5z"/></svg>`,
+    check: `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 6.3l2.4 2.4 4.8-5.1"/></svg>`
+  };
+
+  // 生成辐条与地标
+  let pins = [];
+  PLACES.forEach((p, i) => {
+    const ang = -90 + i * 72;
+    const rad = ang * Math.PI / 180;
+    const x = CX + R * Math.cos(rad), y = CY + R * Math.sin(rad);
+    const sp = document.createElement('span');
+    sp.className = 'pc__spoke';
+    sp.style.setProperty('--ang', ang + 'deg');
+    sp.style.setProperty('--i', String(i));
+    sp.innerHTML = '<i></i>';
+    spokesBox.appendChild(sp);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pc__pin';
+    btn.dataset.i = String(i);
+    btn.style.setProperty('--i', String(i));
+    btn.style.setProperty('--c', p.color);
+    btn.setAttribute('aria-label', `${p.name}，${p.walk}`);
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('tabindex', '-1');
+    btn.setAttribute('aria-hidden', 'true');
+    btn.innerHTML = `<span class="pc__pinbody">${ICON[p.icon]}</span><span class="pc__check">${ICON.check}</span>`;
+    btn.style.left = (x / 352 * 100) + '%';
+    btn.style.top = (y / 296 * 100) + '%';
+    pinsBox.appendChild(btn);
+    pins.push(btn);
+  });
+
+  let open = false, selected = null, hoverIdx = null, focusIdx = null;
+  let lastNavKey = '__init__';
+
+  function updateStack(){
+    const colors = PLACES.map(p => p.color);
+    const i0 = selected !== null ? selected : 0;
+    const t = [colors[i0], colors[(i0 + 1) % COUNT], colors[(i0 + 2) % COUNT]];
+    const tiles = stack.querySelectorAll('.pc__tile');
+    t.forEach((c, k) => tiles[k].style.background = c);
+  }
+
+  function navInfo(){
+    const active = hoverIdx !== null ? hoverIdx : focusIdx;
+    if (active !== null && open) return { i:active, mode:'预览' };
+    if (selected !== null) return { i:selected, mode:'已选' };
+    return null;
+  }
+
+  function updateNav(animate = true){
+    const info = navInfo();
+    const key = info ? `p${info.i}` : 'default';
+    if (key === lastNavKey) return;
+    lastNavKey = key;
+    if (!info) {
+      navIn.innerHTML = `<span class="pc__navic">${ICON.compass}</span><span class="pc__navtxt is-default">附近 · 5 处</span>`;
+    } else {
+      const p = PLACES[info.i];
+      navIn.innerHTML = `<span class="pc__navic" style="background:${p.color};color:#211b17">${ICON[p.icon]}</span><span class="pc__navtxt">${p.name}</span><span class="pc__navtime">${p.walk}</span>`;
+    }
+    if (animate) {
+      navIn.classList.remove('is-swap'); void navIn.offsetWidth; navIn.classList.add('is-swap');
+    }
+  }
+
+  function syncPinA11y(){
+    pins.forEach((p, i) => {
+      p.setAttribute('aria-pressed', String(selected === i));
+      p.setAttribute('aria-hidden', String(!open));
+      p.tabIndex = open ? (i === (focusIdx !== null ? focusIdx : (selected !== null ? selected : 0)) ? 0 : -1) : -1;
+    });
+  }
+
+  function setOpen(next, fromKeyboard = false){
+    if (open === next) return;
+    open = next;
+    root.classList.toggle('is-open', open);
+    hub.setAttribute('aria-expanded', String(open));
+    hub.setAttribute('aria-label', open ? '收起附近地点' : '展开附近 5 处地点');
+    if (open) {
+      hoverIdx = null;
+      focusIdx = fromKeyboard ? (selected !== null ? selected : 0) : null;
+      syncPinA11y();
+      if (fromKeyboard) pins[focusIdx].focus({ preventScroll: true });
+      updateNav();
+    } else {
+      hoverIdx = null; focusIdx = null;
+      syncPinA11y();
+      updateNav();
+    }
+  }
+
+  function select(i){
+    selected = i;
+    syncPinA11y();
+    updateStack();
+    updateNav();
+  }
+
+  function focusPin(i){
+    focusIdx = i;
+    syncPinA11y();
+    pins[i].focus({ preventScroll: true });
+    updateNav();
+  }
+
+  hub.addEventListener('click', e => {
+    root.classList.toggle('is-key', e.detail === 0);
+    if (open && focusIdx !== null) focusIdx = null;
+    setOpen(!open, e.detail === 0);
+  });
+
+  pins.forEach((btn, i) => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      select(i);
+    });
+    btn.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'touch' || !open) return;
+      hoverIdx = i; updateNav();
+    });
+    btn.addEventListener('pointerleave', e => {
+      if (e.pointerType === 'touch') return;
+      if (hoverIdx === i) { hoverIdx = null; updateNav(); }
+    });
+    btn.addEventListener('focus', () => {
+      if (!open) return;
+      focusIdx = i; updateNav(false);
+    });
+    btn.addEventListener('blur', () => {
+      if (focusIdx === i) { focusIdx = null; updateNav(); }
+    });
+  });
+
+  // 点空白处收起
+  root.addEventListener('click', e => {
+    if (!open) return;
+    if (e.target.closest('.pc__hub') || e.target.closest('.pc__pin') || e.target.closest('.pc__nav')) return;
+    root.classList.remove('is-key');
+    setOpen(false);
+    hub.focus({ preventScroll: true });
+  });
+
+  root.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || e.pointerType === 'touch' || e.pointerType === 'pen') {
+      // 指针按下不再保留键盘模式描边
+      root.classList.remove('is-key');
+    }
+  });
+
+  root.addEventListener('keydown', e => {
+    root.classList.add('is-key');
+    if (e.key === 'Escape') {
+      if (open) {
+        e.preventDefault();
+        focusIdx = null; hoverIdx = null;
+        setOpen(false);
+        hub.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!open) return;
+    const arrow = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key);
+    if (!arrow) return;
+    // 只接管焦点在本组件内（毂键或某个 pin）的情况
+    if (document.activeElement !== hub && !pins.includes(document.activeElement)) return;
+    e.preventDefault();
+    let next;
+    if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = COUNT - 1;
+    else {
+      const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      const at = pins.indexOf(document.activeElement);
+      if (at < 0) next = dir > 0 ? 0 : COUNT - 1;
+      else next = (at + dir + COUNT) % COUNT;
+    }
+    focusPin(next);
+  });
+
+  updateStack();
+  updateNav(false);
+  syncPinA11y();
+  window.addEventListener('resize', () => {});
+})();
+</script>
+</body>
+</html>

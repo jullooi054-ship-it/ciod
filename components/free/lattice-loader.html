@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>思考中 · Lattice Loader（原创扁平变体）</title>
+<!--
+  原创变体：3×3 点阵状态行（Lattice Loader）
+  只参考公开演示的交互机制：3×3 圆角点阵按环形顺序逐格亮起（step 90ms、单格亮约 120ms、
+  暗底 .15），计时胶囊每 100ms 刷新；完成/失败时波浪层与勾叉层交叉约 200ms、计时冻结。
+  参考为受控组件，这里做成独立演示：自动循环 working → done → working → error，
+  点按可立即切到下一状态。配色、文案、点阵图案与代码从零原创，表面扁平轻薄。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --ink:#f6efe4;
+    --copper:#d3a573;
+    --sage:#86b892;
+    --brick:#d47a6b;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .ll{
+    position:relative;width:182px;max-width:calc(100vw - 32px);height:44px;padding:0 11px 0 12px;
+    display:grid;grid-template-columns:22px 1fr 46px;align-items:center;column-gap:10px;
+    background:var(--surface);border:1px solid rgba(246,239,228,.10);border-radius:14px;
+    box-shadow:0 10px 22px -18px rgba(40,28,18,.48);
+    color:var(--ink);font:inherit;cursor:pointer;overflow:hidden;isolation:isolate;
+    -webkit-tap-highlight-color:transparent;
+    transition:transform .14s cubic-bezier(.22,1,.36,1),border-color .16s ease;
+  }
+  .ll:hover{border-color:rgba(246,239,228,.17)}
+  .ll:active{transform:scale(.975)}
+  .ll:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+  .ll::after{
+    content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;z-index:3;
+    background:linear-gradient(108deg,transparent 40%,rgba(255,246,230,.05) 50%,transparent 60%);
+    background-size:240% 100%;background-position:130% 0;
+    animation:llSheen 8s ease-in-out infinite;
+  }
+  @keyframes llSheen{0%,28%{background-position:130% 0}68%,100%{background-position:-55% 0}}
+  .ll__grid{position:relative;width:22px;height:22px;display:block}
+  .ll__run,.ll__mark{
+    position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,6px);grid-template-rows:repeat(3,6px);
+    gap:2px;transition:opacity .2s ease,transform .2s cubic-bezier(.22,1,.36,1);
+  }
+  .ll__run span{width:6px;height:6px;border-radius:3px;background:var(--ink);opacity:.15;animation:llWave .81s linear infinite;animation-delay:calc(var(--o) * 90ms - 810ms)}
+  @keyframes llWave{
+    0%{opacity:1}
+    14.8%{opacity:1}
+    15%{opacity:.15}
+    100%{opacity:.15}
+  }
+  .ll__mark{opacity:0;transform:scale(.9)}
+  .ll__mark span{width:6px;height:6px;border-radius:3px;background:var(--ink);opacity:.15;transition:opacity .2s ease,background-color .2s ease}
+  .ll[data-status="done"] .ll__run,.ll[data-status="error"] .ll__run{opacity:0}
+  .ll[data-status="done"] .ll__mark,.ll[data-status="error"] .ll__mark{opacity:1;transform:none}
+  .ll[data-status="done"] .ll__mark span.on{background:var(--sage);opacity:1}
+  .ll[data-status="error"] .ll__mark span.on{background:var(--brick);opacity:1}
+  .ll__label{position:relative;height:20px;display:block;overflow:hidden}
+  .ll__label span{
+    position:absolute;left:0;top:50%;transform:translateY(-50%) translateY(3px);
+    font-size:14px;font-weight:600;letter-spacing:.02em;line-height:20px;white-space:nowrap;
+    opacity:0;transition:opacity .2s ease,transform .2s cubic-bezier(.22,1,.36,1);
+  }
+  .ll__label span.is-on{opacity:1;transform:translateY(-50%)}
+  .ll__timer{
+    height:22px;min-width:46px;padding:0 7px;border-radius:6px;background:rgba(246,239,228,.07);
+    display:grid;place-items:center;justify-self:end;
+    font-size:12px;font-weight:600;line-height:22px;letter-spacing:.01em;
+    color:rgba(246,239,228,.82);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+  }
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (prefers-reduced-motion:reduce){
+    .ll::after{animation:none}
+    .ll__run span{animation:none;opacity:.35}
+    .ll__run span:nth-child(5){opacity:.85}
+    .ll,.ll__run,.ll__mark,.ll__label span,.ll__mark span{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <button type="button" class="ll" id="ll" data-status="working" aria-label="思考中，进行中，点按查看下一状态">
+    <span class="ll__grid" aria-hidden="true">
+      <span class="ll__run" id="run"></span>
+      <span class="ll__mark" id="mark"></span>
+    </span>
+    <span class="ll__label" aria-hidden="true">
+      <span data-l="working" class="is-on">思考中</span>
+      <span data-l="done">完成</span>
+      <span data-l="error">失败</span>
+    </span>
+    <span class="ll__timer" id="timer" aria-hidden="true">0.0s</span>
+    <span class="sr" id="sr" aria-live="polite">思考中，进行中</span>
+  </button>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('ll');
+  const run = document.getElementById('run');
+  const mark = document.getElementById('mark');
+  const timer = document.getElementById('timer');
+  const sr = document.getElementById('sr');
+  const labels = Array.from(root.querySelectorAll('.ll__label span'));
+
+  /* 环形波浪顺序：0,1,2,5,8,7,6,3,4（外圈顺时针，最后中心） */
+  const ORDER = [0, 1, 2, 5, 8, 7, 6, 3, 4];
+  const CHECK = [2, 4, 6, 7];   /* ..X / .X. / XX. 自绘 3×3 勾 */
+  const CROSS = [0, 2, 4, 6, 8]; /* X X X 自绘 3×3 叉 */
+
+  for (let i = 0; i < 9; i++) {
+    const r = document.createElement('span');
+    r.style.setProperty('--o', ORDER[i]);
+    run.appendChild(r);
+    const m = document.createElement('span');
+    if (CHECK.indexOf(i) !== -1) m.dataset.done = '1';
+    if (CROSS.indexOf(i) !== -1) m.dataset.err = '1';
+    mark.appendChild(m);
+  }
+
+  /* 一轮四拍：working 4.2s → done 1.6s → working 3.4s → error 1.6s → 回到开头 */
+  const SEQ = [
+    { s: 'working', dur: 4200 },
+    { s: 'done', dur: 1600 },
+    { s: 'working', dur: 3400 },
+    { s: 'error', dur: 1600 }
+  ];
+  let idx = 0;
+  let raf = 0;
+  let autoTimer = 0;
+  let startAt = 0;
+  let lastElapsed = 0;
+  let shownTenth = -1;
+
+  function clearTimers() {
+    clearTimeout(autoTimer);
+    cancelAnimationFrame(raf);
+    autoTimer = 0;
+    raf = 0;
+  }
+  function paintTimer(ms) {
+    timer.textContent = (ms / 1000).toFixed(1) + 's';
+  }
+  function setMark(status) {
+    const cells = mark.children;
+    for (let i = 0; i < 9; i++) {
+      cells[i].classList.toggle('on', status === 'done' ? cells[i].dataset.done === '1' : status === 'error' ? cells[i].dataset.err === '1' : false);
+    }
+  }
+  function enter(i, freezeMs) {
+    clearTimers();
+    idx = i;
+    const step = SEQ[i];
+    root.dataset.status = step.s;
+    labels.forEach(el => el.classList.toggle('is-on', el.dataset.l === step.s));
+    setMark(step.s);
+    shownTenth = -1;
+
+    if (step.s === 'working') {
+      startAt = performance.now();
+      lastElapsed = 0;
+      paintTimer(0);
+      root.setAttribute('aria-label', '思考中，进行中，点按查看下一状态');
+      sr.textContent = '思考中，进行中';
+      const tick = now => {
+        const e = Math.min(step.dur, now - startAt);
+        lastElapsed = e;
+        const tenth = Math.floor(e / 100);
+        if (tenth !== shownTenth) {
+          shownTenth = tenth;
+          paintTimer(e);
+        }
+        if (e >= step.dur) { enter((i + 1) % SEQ.length); return; }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    } else {
+      const f = Math.max(0, Math.min(step.dur, typeof freezeMs === 'number' ? freezeMs : lastElapsed));
+      lastElapsed = f;
+      paintTimer(f);
+      const sec = (f / 1000).toFixed(1);
+      if (step.s === 'done') {
+        root.setAttribute('aria-label', '已完成，用时 ' + sec + ' 秒，点按查看下一状态');
+        sr.textContent = '已完成，用时 ' + sec + ' 秒';
+      } else {
+        root.setAttribute('aria-label', '失败，耗时 ' + sec + ' 秒，点按查看下一状态');
+        sr.textContent = '失败，耗时 ' + sec + ' 秒';
+      }
+    }
+    autoTimer = setTimeout(() => enter((i + 1) % SEQ.length), step.dur);
+  }
+
+  root.addEventListener('click', () => {
+    const cur = SEQ[idx];
+    const freeze = cur.s === 'working' ? lastElapsed : undefined;
+    enter((idx + 1) % SEQ.length, freeze);
+  });
+
+  enter(0);
+})();
+</script>
+</body>
+</html>

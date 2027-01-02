@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>滑行下拉 · Glide Select（原创变体）</title>
+<!--
+  原创变体：Glide Select（滑行下拉）
+  仅参考公开演示的交互机制：148×38 触发器点开后菜单约 180ms 弹出（origin top left），
+  箭头 200ms 旋转 180°；高亮条是整块独立胶囊，在 34px 行间用 translateY 滑行约 220ms
+  （无回弹）；点击选项收起约 120ms；支持悬停、方向键、Home/End、Enter/Esc。
+  材质、文案、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --ivory:#f6eedf;
+    --brass:#c89e68;
+    --menu-w:176px;
+    --row-h:34px;
+    --pad:4px;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .glide{position:relative;width:148px;height:38px;user-select:none;-webkit-user-select:none}
+  .trig{
+    position:relative;display:flex;align-items:center;justify-content:space-between;
+    width:100%;height:100%;padding:0 12px 0 14px;margin:0;border:0;border-radius:12px;
+    cursor:pointer;outline:none;color:var(--ivory);font:inherit;overflow:hidden;
+    background:
+      radial-gradient(120% 170% at 16% 0%,rgba(255,238,212,.14),transparent 52%),
+      linear-gradient(180deg,#3a312b 0%,#27201c 55%,#1b1512 100%);
+    box-shadow:
+      0 16px 22px -18px rgba(44,30,20,.62),
+      0 6px 10px -8px rgba(44,30,20,.42),
+      0 0 0 1px rgba(201,160,107,.5),
+      inset 0 1px 0 rgba(255,243,224,.22),
+      inset 0 -1px 0 rgba(0,0,0,.46);
+    transition:transform .16s cubic-bezier(.23,1,.32,1),box-shadow .16s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .trig:active{transform:scale(.98)}
+  .trig:focus-visible{box-shadow:0 0 0 2px var(--host-bg),0 0 0 4px rgba(200,158,104,.95),0 16px 22px -18px rgba(44,30,20,.6)}
+  .trig::after{
+    content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;
+    background:linear-gradient(106deg,transparent 30%,rgba(255,245,228,.12) 45%,transparent 60%);
+    background-size:250% 100%;background-position:128% 0;
+    animation:glint 7.8s ease-in-out infinite;mix-blend-mode:screen;opacity:.75;
+  }
+  @keyframes glint{0%,28%{background-position:128% 0}68%,100%{background-position:-48% 0}}
+  .trig__label{position:relative;z-index:1;font-size:13px;font-weight:700;letter-spacing:.04em;line-height:1}
+  .chev{position:relative;z-index:1;display:grid;place-items:center;width:17px;height:17px;color:var(--brass);transition:transform 200ms cubic-bezier(.23,1,.32,1)}
+  .chev svg{display:block;width:15px;height:15px}
+  .glide.open .chev{transform:rotate(180deg)}
+  .menu{
+    position:absolute;left:0;top:44px;width:var(--menu-w);padding:var(--pad);
+    border-radius:12px;z-index:20;
+    background:
+      radial-gradient(120% 100% at 14% 0%,rgba(255,238,212,.11),transparent 54%),
+      linear-gradient(180deg,#352c26 0%,#251e1a 52%,#1c1613 100%);
+    box-shadow:
+      0 26px 36px -20px rgba(30,20,12,.72),
+      0 10px 18px -12px rgba(30,20,12,.5),
+      0 0 0 1px rgba(201,160,107,.5),
+      inset 0 1px 0 rgba(255,243,224,.18);
+    opacity:0;visibility:hidden;pointer-events:none;
+    transform:translateY(-4px) scale(.96);transform-origin:top left;
+    transition:opacity 120ms ease,transform 120ms ease,visibility 0s linear 120ms;
+  }
+  .glide.open .menu{
+    opacity:1;visibility:visible;pointer-events:auto;transform:none;
+    transition:opacity 180ms cubic-bezier(.23,1,.32,1),transform 180ms cubic-bezier(.23,1,.32,1),visibility 0s linear 0s;
+  }
+  .list{position:relative;width:100%;height:calc(var(--row-h) * 5);border-radius:8px}
+  .pill{
+    position:absolute;left:0;right:0;top:0;height:var(--row-h);border-radius:8px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(200,158,104,.34),rgba(160,120,80,.26));
+    box-shadow:inset 0 1px 0 rgba(255,240,216,.22),inset 0 0 0 1px rgba(214,176,126,.28);
+    will-change:transform;
+    transition:transform 220ms cubic-bezier(.23,1,.32,1);
+  }
+  .glide:not(.open) .pill{transition:none}
+  .opt{
+    position:relative;z-index:1;display:flex;align-items:center;gap:6px;
+    height:var(--row-h);padding:0 8px 0 10px;border-radius:8px;cursor:pointer;
+    color:rgba(246,238,223,.78);transition:color 160ms ease;
+  }
+  .opt[data-active="true"]{color:#fff6e6}
+  .opt__nm{font-size:13px;font-weight:700;letter-spacing:.02em;line-height:1}
+  .opt__tag{
+    margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.02em;line-height:1;
+    padding:3px 5px;border-radius:5px;color:rgba(246,238,223,.6);
+    background:rgba(246,238,223,.07);box-shadow:inset 0 0 0 1px rgba(246,238,223,.06);
+    transition:color 160ms ease,background-color 160ms ease;
+  }
+  .opt[data-active="true"] .opt__tag{color:rgba(255,246,230,.82);background:rgba(246,238,223,.12)}
+  .opt__chk{
+    display:grid;place-items:center;width:15px;height:15px;flex:0 0 15px;color:var(--brass-hot,#f0c78c);
+    opacity:0;transform:scale(.8);transition:opacity 150ms ease,transform 180ms cubic-bezier(.23,1,.32,1);
+  }
+  .opt[aria-selected="true"] .opt__chk{opacity:1;transform:none}
+  .opt__chk svg{display:block;width:13px;height:13px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media (max-width:420px){.glide{width:144px}.menu{width:172px}}
+  @media (prefers-reduced-motion:reduce){
+    .trig::after{animation:none;display:none}
+    .trig,.chev,.pill,.opt,.opt__tag,.opt__chk,.menu{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="glide" id="glide">
+    <button type="button" class="trig" id="trig" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="list" aria-label="导出格式">
+      <span class="trig__label" id="trigLabel">PNG</span>
+      <span class="chev" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </span>
+    </button>
+    <div class="menu" id="menu">
+      <div class="list" id="list" role="listbox" aria-label="导出格式">
+        <span class="pill" id="pill" aria-hidden="true"></span>
+        <div class="opt" role="option" id="opt0" data-i="0" data-v="PNG" aria-selected="true"><span class="opt__nm">PNG</span><span class="opt__tag">无损</span><span class="opt__chk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span></div>
+        <div class="opt" role="option" id="opt1" data-i="1" data-v="JPG" aria-selected="false"><span class="opt__nm">JPG</span><span class="opt__tag">最小</span><span class="opt__chk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span></div>
+        <div class="opt" role="option" id="opt2" data-i="2" data-v="WebP" aria-selected="false"><span class="opt__nm">WebP</span><span class="opt__tag">现代</span><span class="opt__chk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span></div>
+        <div class="opt" role="option" id="opt3" data-i="3" data-v="SVG" aria-selected="false"><span class="opt__nm">SVG</span><span class="opt__tag">矢量</span><span class="opt__chk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span></div>
+        <div class="opt" role="option" id="opt4" data-i="4" data-v="PDF" aria-selected="false"><span class="opt__nm">PDF</span><span class="opt__tag">打印</span><span class="opt__chk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span></div>
+      </div>
+    </div>
+    <span class="sr" id="sr" aria-live="polite"></span>
+  </div>
+</div>
+<script>
+(() => {
+  const ROW = 34;
+  const glide = document.getElementById('glide');
+  const trig = document.getElementById('trig');
+  const trigLabel = document.getElementById('trigLabel');
+  const list = document.getElementById('list');
+  const pill = document.getElementById('pill');
+  const sr = document.getElementById('sr');
+  const opts = [...list.querySelectorAll('.opt')];
+  let open = false, selected = 0, active = 0;
+
+  function placePill(i, animate) {
+    if (!animate) {
+      pill.style.transition = 'none';
+      pill.style.transform = 'translateY(' + (i * ROW) + 'px)';
+      void pill.offsetWidth;
+      pill.style.transition = '';
+    } else {
+      pill.style.transform = 'translateY(' + (i * ROW) + 'px)';
+    }
+  }
+  function setActive(i, animate) {
+    active = Math.max(0, Math.min(opts.length - 1, i));
+    opts.forEach((o, k) => o.dataset.active = k === active ? 'true' : 'false');
+    list.setAttribute('aria-activedescendant', opts[active].id);
+    placePill(active, animate);
+  }
+  function openMenu(startIndex) {
+    open = true;
+    glide.classList.add('open');
+    trig.setAttribute('aria-expanded', 'true');
+    active = typeof startIndex === 'number' ? startIndex : selected;
+    placePill(active, false);
+    setActive(active, false);
+    sr.textContent = '菜单已展开，当前 ' + opts[selected].dataset.v;
+  }
+  function closeMenu(silent) {
+    if (!open) return;
+    open = false;
+    glide.classList.remove('open');
+    trig.setAttribute('aria-expanded', 'false');
+    list.removeAttribute('aria-activedescendant');
+    opts.forEach(o => o.dataset.active = 'false');
+    // 收起后把高亮块无动画放回已选项，避免下次打开从旧位置滑入
+    setTimeout(() => { if (!open) placePill(selected, false); }, 120);
+    if (!silent) sr.textContent = '已收起，当前 ' + opts[selected].dataset.v;
+  }
+  function select(i) {
+    selected = i;
+    opts.forEach((o, k) => o.setAttribute('aria-selected', k === i ? 'true' : 'false'));
+    trigLabel.textContent = opts[i].dataset.v;
+    trig.setAttribute('aria-label', '导出格式 ' + opts[i].dataset.v);
+    sr.textContent = '已选择 ' + opts[i].dataset.v;
+    closeMenu(true);
+    placePill(i, false);
+  }
+
+  trig.addEventListener('click', () => {
+    if (open) closeMenu(false);
+    else openMenu(selected);
+  });
+  opts.forEach((o, i) => {
+    o.addEventListener('pointerenter', () => { if (open && i !== active) setActive(i, true); });
+    o.addEventListener('click', e => { e.stopPropagation(); select(i); });
+  });
+  document.addEventListener('pointerdown', e => {
+    if (open && !glide.contains(e.target)) closeMenu(false);
+  }, true);
+  trig.addEventListener('keydown', e => {
+    const k = e.key;
+    if (!open) {
+      if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') {
+        e.preventDefault();
+        openMenu(k === 'ArrowUp' ? selected : selected);
+      }
+      return;
+    }
+    if (k === 'ArrowDown') { e.preventDefault(); setActive((active + 1) % opts.length, true); }
+    else if (k === 'ArrowUp') { e.preventDefault(); setActive((active - 1 + opts.length) % opts.length, true); }
+    else if (k === 'Home') { e.preventDefault(); setActive(0, true); }
+    else if (k === 'End') { e.preventDefault(); setActive(opts.length - 1, true); }
+    else if (k === 'Enter' || k === ' ') { e.preventDefault(); select(active); }
+    else if (k === 'Escape') { e.preventDefault(); closeMenu(false); }
+    else if (k === 'Tab') { closeMenu(true); }
+  });
+})();
+</script>
+</body>
+</html>

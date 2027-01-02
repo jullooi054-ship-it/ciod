@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>声纹炉心 · Signal Orb（原创结构变体）</title>
+<!--
+  原创结构变体：声纹炉心（Signal Orb）
+  只参考公开演示的交互机制：idle / listening / thinking / speaking 四态声纹云核、监听光晕、中央滚浪、说话涟漪与指针跟手。
+  结构改为一体式圆角方盘炉心 + 2×2 触感选态键；配色改暖铜云核；着色器、结构与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.13);
+    --copper:#c08b55;
+    --copper-hi:#e0b382;
+    --ease:cubic-bezier(.23,1,.32,1);
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .so{
+    position:relative;width:min(340px,100%);padding:14px 14px 12px;border-radius:24px;
+    background:var(--surface);border:1px solid var(--line);color:var(--ink);user-select:none;-webkit-user-select:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 28px -18px rgba(0,0,0,.55);
+    overflow:hidden;isolation:isolate;outline:none;-webkit-tap-highlight-color:transparent;
+  }
+  .so__head{display:flex;align-items:center;justify-content:space-between;height:22px;padding:0 4px 0 2px}
+  .so__title{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:650;letter-spacing:.12em;color:var(--muted)}
+  .so__title i{width:3px;height:12px;border-radius:2px;background:var(--copper);display:block}
+  .so__state{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--copper-hi);font-variant-numeric:tabular-nums}
+  .so__state::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 8px rgba(224,179,130,.65);transition:background .2s ease,box-shadow .2s ease}
+  .so[data-state="idle"] .so__state{color:rgba(243,232,218,.62)}
+  .so[data-state="idle"] .so__state::before{box-shadow:none}
+  .so[data-state="listening"] .so__state{color:#ebc99e}
+  .so[data-state="listening"] .so__state::before{box-shadow:0 0 12px 2px rgba(235,201,158,.9)}
+  .so__well{display:grid;place-items:center;padding:4px 0 8px}
+  .so__orb{
+    position:relative;width:min(196px,62vw);aspect-ratio:1;margin:0;padding:0;border:1px solid rgba(243,232,218,.11);
+    border-radius:46px;background:var(--inset);cursor:pointer;outline:none;overflow:hidden;isolation:isolate;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 0 5px rgba(255,255,255,.015),0 10px 22px -14px rgba(0,0,0,.7);
+    transition:transform 300ms cubic-bezier(.2,.8,.2,1),border-color .25s ease;-webkit-tap-highlight-color:transparent;
+  }
+  .so__orb:hover{border-color:rgba(243,232,218,.2)}
+  .so__orb:active{transform:scale(.94)}
+  .so__orb:focus-visible{outline:2px solid var(--copper-hi);outline-offset:4px}
+  .so__glow{
+    position:absolute;inset:-3%;border-radius:50%;pointer-events:none;opacity:0;
+    background:radial-gradient(closest-side,rgba(243,217,174,.9) 0 44%,rgba(224,179,130,.62) 58%,rgba(192,139,85,.22) 72%,rgba(192,139,85,0) 84%);
+    filter:blur(12px);transform:scale(1.02);transition:opacity 500ms ease;
+  }
+  .so[data-state="listening"] .so__glow{opacity:1}
+  .so__surface{position:relative;display:block;width:100%;height:100%;border-radius:45px;z-index:1}
+  .so__cap{position:absolute;left:50%;bottom:22px;translate:-50% 0;font-size:9.5px;letter-spacing:.18em;color:rgba(243,232,218,.32);pointer-events:none;z-index:2}
+  .so__keys{
+    position:relative;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;
+    background:#1a1512;border:1px solid rgba(243,232,218,.09);border-radius:15px;
+  }
+  .so__ind{
+    position:absolute;left:4px;top:4px;width:calc(50% - 3px);height:calc(50% - 3px);border-radius:10px;pointer-events:none;
+    background:linear-gradient(180deg,#d49a62,#b97f49);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 2px 6px rgba(0,0,0,.35);
+    transform:translate(calc(var(--ix,0) * (100% + 6px)),calc(var(--iy,1) * (100% + 6px)));
+    transition:transform 340ms cubic-bezier(.2,.82,.23,1.06);
+  }
+  .so__key{
+    position:relative;z-index:1;height:38px;margin:0;padding:0;border:0;border-radius:10px;background:transparent;
+    color:rgba(243,232,218,.62);font:inherit;font-size:12px;font-weight:600;letter-spacing:.06em;cursor:pointer;outline:none;
+    transition:color .18s ease,background .16s ease,transform .12s ease;-webkit-tap-highlight-color:transparent;
+  }
+  .so__key:hover{color:rgba(243,232,218,.9);background:rgba(243,232,218,.045)}
+  .so__key:active{transform:scale(.96)}
+  .so__key[aria-pressed="true"]{color:#211b17;background:transparent}
+  .so__key[aria-pressed="true"]:hover{background:transparent;color:#211b17}
+  .so__key:focus-visible{outline:2px solid var(--copper-hi);outline-offset:-2px}
+  .so__key small{font-size:9px;font-weight:600;letter-spacing:.08em;opacity:.55;margin-left:5px}
+  @media (max-width:360px){
+    .stage{padding:16px}
+    .so{padding:12px 12px 10px;border-radius:22px}
+    .so__key{height:36px;font-size:11.5px}
+    .so__key small{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .so__orb,.so__glow,.so__ind,.so__key{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="so" id="so" data-state="thinking" aria-label="声纹炉心">
+    <div class="so__head">
+      <span class="so__title"><i></i>声纹炉心</span>
+      <span class="so__state" id="soState" role="status" aria-live="polite">思考中</span>
+    </div>
+    <div class="so__well">
+      <button class="so__orb" id="soOrb" type="button" aria-label="声纹炉心，当前思考中。点击切换状态">
+        <span class="so__glow" aria-hidden="true"></span>
+        <canvas class="so__surface" id="soCanvas" aria-hidden="true"></canvas>
+      </button>
+    </div>
+    <div class="so__keys" id="soKeys" role="group" aria-label="声纹状态">
+      <span class="so__ind" id="soInd" aria-hidden="true"></span>
+      <button class="so__key" type="button" data-state="idle" aria-pressed="false">待机<small>IDLE</small></button>
+      <button class="so__key" type="button" data-state="listening" aria-pressed="false">聆听<small>LIVE</small></button>
+      <button class="so__key" type="button" data-state="thinking" aria-pressed="true">思考<small>THINK</small></button>
+      <button class="so__key" type="button" data-state="speaking" aria-pressed="false">说话<small>SPEAK</small></button>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('so');
+  const orb = document.getElementById('soOrb');
+  const canvas = document.getElementById('soCanvas');
+  const stateEl = document.getElementById('soState');
+  const ind = document.getElementById('soInd');
+  const keys = [...root.querySelectorAll('.so__key')];
+  const ORDER = ['idle','listening','thinking','speaking'];
+  const LABEL = { idle:'待机中', listening:'聆听中', thinking:'思考中', speaking:'说话中' };
+  const RATES = { idle:0.065, listening:0.44, thinking:0.82, speaking:0.94 };
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let state = 'thinking';
+
+  function setState(next, focusKey) {
+    if (!ORDER.includes(next)) return;
+    state = next;
+    root.dataset.state = next;
+    stateEl.textContent = LABEL[next];
+    orb.setAttribute('aria-label', `声纹炉心，当前${LABEL[next]}。点击切换状态`);
+    keys.forEach(k => {
+      const on = k.dataset.state === next;
+      k.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (focusKey && on) k.focus({ preventScroll:true });
+    });
+    const idx = ORDER.indexOf(next);
+    ind.style.setProperty('--ix', idx % 2);
+    ind.style.setProperty('--iy', Math.floor(idx / 2));
+    uni && syncUniforms();
+  }
+
+  keys.forEach(k => k.addEventListener('click', () => setState(k.dataset.state)));
+  orb.addEventListener('click', () => setState(ORDER[(ORDER.indexOf(state) + 1) % ORDER.length]));
+
+  root.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^[1-4]$/.test(e.key)) { e.preventDefault(); setState(ORDER[+e.key - 1], true); return; }
+    const inKeys = e.target.closest && e.target.closest('.so__key');
+    if (!inKeys && e.target !== orb) return;
+    let i = ORDER.indexOf(state), next = null;
+    if (e.key === 'ArrowRight') next = (i + 1) % 4;
+    else if (e.key === 'ArrowLeft') next = (i + 3) % 4;
+    else if (e.key === 'ArrowDown') next = (i + 2) % 4;
+    else if (e.key === 'ArrowUp') next = (i + 2) % 4;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 3;
+    if (next !== null) { e.preventDefault(); setState(ORDER[next], true); }
+  });
+
+  // ---- 原创暖铜云核着色器 ----
+  const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 res; uniform float time; uniform vec3 tint; uniform vec3 light;
+uniform vec4 motion; uniform vec2 cursor; uniform float intensity;
+out vec4 outColor;
+float hash(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1.,0.)), f.x), mix(hash(i+vec2(0.,1.)), hash(i+vec2(1.,1.)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for(int i=0;i<4;i++){ s += a * noise(p); p = mat2(1.62,1.18,-1.18,1.62) * p + 3.1; a *= 0.5; }
+  return s;
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / res.x * 2.0 - 1.0;
+  float energy = motion.x, listen = motion.y, think = motion.z, speak = motion.w;
+  float ang = atan(uv.y, uv.x + 0.0001);
+  float r = 0.755 + 0.016*listen + 0.006*sin(time*2.0) + 0.045*energy - 0.010*speak;
+  r += 0.007 * sin(ang*5.0 + time*(0.7 + 0.6*think)) * (0.35 + 0.65*think);
+  r += 0.006 * sin(ang*3.0 - time*1.1 + 0.4) * speak;
+  float d = length(uv);
+  float aa = 2.2 / res.x;
+  float edge = smoothstep(r + aa, r - aa, d);
+  if(edge <= 0.001){ outColor = vec4(0.0); return; }
+  vec2 p = uv / r;
+
+  float n1 = fbm(p * 2.15 + vec2(-time*0.20, time*0.07));
+  float n2 = fbm(p * 3.30 + vec2(time*0.11 + n1*0.9, -time*0.15));
+  float roll = sin(p.x * 4.4 - time * (2.0 + 1.5*think) + n1 * 2.7);
+  float wave = (0.09 + 0.25*think) * roll * smoothstep(-0.35, 0.92, p.y + 0.22);
+
+  vec2 q = p + vec2(0.24*n1 - 0.11*n2, wave*0.58 + 0.16*n2);
+  float n3 = fbm(q * 2.75 + vec2(time*0.17, -time*0.11));
+  float band = sin((q.y + n3*0.85) * 5.1 + q.x*1.9 - time*1.35);
+  float ripple = sin(d * 27.0 - time * 7.2) * speak * smoothstep(0.14, 0.92, d);
+
+  vec2 lightAt = vec2(-0.26, 0.27) + cursor * 0.13;
+  float spot = smoothstep(1.05, -0.30, length(p - lightAt));
+  float v = smoothstep(-1.05, 1.02, q.y*0.62 + band*0.42 + n3*0.52 + ripple*0.24 + spot*0.28 - 0.18);
+
+  vec3 deep = tint * vec3(0.23, 0.18, 0.15);
+  vec3 mid = tint * vec3(0.92, 0.82, 0.74);
+  vec3 col = mix(deep, mid, smoothstep(0.02, 0.66, v));
+  col = mix(col, light, smoothstep(0.48, 0.98, v) * 0.92);
+
+  float z = sqrt(max(0.0, 1.0 - d*d));
+  vec3 N = normalize(vec3(p, z));
+  float spec = pow(max(0.0, dot(N, normalize(vec3(-0.46, 0.58, 0.68)))), 3.0);
+  col += light * spec * 0.30;
+  float rim = smoothstep(r - 0.045, r, d) * edge;
+  col = mix(col, mix(light, vec3(1.0), 0.35), rim * 0.32);
+  col += light * ripple * 0.11 * smoothstep(0.18, 0.95, d);
+  col *= 0.86 + 0.24 * n3;
+  col += mid * energy * 0.07;
+  col = pow(max(col, vec3(0.0)), vec3(1.0 / max(0.45, intensity)));
+  outColor = vec4(clamp(col, 0.0, 1.0), edge);
+}`;
+  const VERT = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+
+  function hex(h){
+    const s = h.replace('#','');
+    const n = parseInt(s.length === 3 ? s.split('').map(c => c + c).join('') : s, 16);
+    return [((n>>16)&255)/255, ((n>>8)&255)/255, (n&255)/255];
+  }
+  const TINT = hex('#c08b55'), LIGHT = hex('#f3d9ae');
+
+  let gl = null, uni = null, prog = null, raf = 0, prev = 0, t = 0;
+  let velocity = RATES.thinking, wListen = 0, wThink = 1, wSpeak = 0, energy = 0;
+  let cx = 0, cy = 0, px = 0, py = 0, lastState = state;
+
+  function compile(type, src){
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return null; }
+    return s;
+  }
+  function initGL(){
+    gl = canvas.getContext('webgl2', { alpha:true, antialias:false, premultipliedAlpha:false });
+    if (!gl) return false;
+    const vs = compile(gl.VERTEX_SHADER, VERT), fs = compile(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return false;
+    prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+    gl.useProgram(prog);
+    uni = {};
+    ['res','time','tint','light','motion','cursor','intensity'].forEach(n => uni[n] = gl.getUniformLocation(prog, n));
+    gl.uniform3fv(uni.tint, TINT); gl.uniform3fv(uni.light, LIGHT); gl.uniform1f(uni.intensity, 1);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    resize();
+    canvas.dataset.ready = '';
+    return true;
+  }
+  function resize(){
+    if (!gl) return;
+    const size = canvas.clientWidth || 196;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(size * dpr));
+    canvas.width = canvas.height = w;
+    gl.viewport(0, 0, w, w);
+    gl.uniform2f(uni.res, w, w);
+  }
+  function syncUniforms(){
+    if (!gl) return;
+    gl.uniform1f(uni.intensity, 1);
+    gl.uniform3fv(uni.tint, TINT); gl.uniform3fv(uni.light, LIGHT);
+  }
+  function draw(now){
+    raf = 0;
+    if (!gl) return;
+    const dt = prev ? Math.min(0.05, (now - prev) / 1000) : 0.016;
+    const still = reduce.matches;
+    const freeze = still && lastState === state;
+    prev = now;
+    lastState = state;
+    const k = still ? 1 : 1 - Math.exp(-dt * 7.5);
+    velocity += (RATES[state] - velocity) * k;
+    wListen += ((state === 'listening' ? 1 : 0) - wListen) * k;
+    wThink += ((state === 'thinking' ? 1 : 0) - wThink) * k;
+    wSpeak += ((state === 'speaking' ? 1 : 0) - wSpeak) * k;
+    const speech = 0.16 + 0.68 * Math.abs(Math.sin(8 * t) * Math.sin(5.4 * t + 0.72));
+    const listening = 0.24 + 0.15 * Math.sin(t * 5);
+    const amp = Math.max(0, Math.min(1, wSpeak * speech + wListen * listening));
+    energy += (amp - energy) * (still ? 1 : 1 - Math.exp(-dt * 16));
+    if (!freeze) t += dt * velocity;
+    px += (cx - px) * k; py += (cy - py) * k;
+    gl.uniform1f(uni.time, t);
+    gl.uniform2f(uni.cursor, px, py);
+    gl.uniform4f(uni.motion, energy, wListen, wThink, wSpeak);
+    gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!still) raf = requestAnimationFrame(draw);
+  }
+  function kick(){
+    if (!gl || raf) return;
+    if (reduce.matches) { prev = 0; draw(performance.now()); return; }
+    prev = 0; raf = requestAnimationFrame(draw);
+  }
+  canvas.addEventListener('pointermove', e => {
+    if (reduce.matches) return;
+    const r = canvas.getBoundingClientRect();
+    cx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    cy = 1 - ((e.clientY - r.top) / r.height) * 2;
+  });
+  canvas.addEventListener('pointerleave', () => { cx = 0; cy = 0; });
+
+  if (initGL()) {
+    kick();
+    new ResizeObserver(resize).observe(canvas);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { cancelAnimationFrame(raf); raf = 0; }
+      else kick();
+    });
+    reduce.addEventListener('change', () => { cancelAnimationFrame(raf); raf = 0; prev = 0; draw(performance.now()); if (!reduce.matches) kick(); });
+  } else {
+    // 无 WebGL2 时的暖铜静态兜底
+    const c2 = canvas.getContext('2d');
+    const size = canvas.clientWidth || 196; canvas.width = canvas.height = size;
+    const g = c2.createRadialGradient(size*.35, size*.3, size*.04, size*.5, size*.55, size*.55);
+    g.addColorStop(0, '#f3d9ae'); g.addColorStop(.42, '#c08b55'); g.addColorStop(1, '#3a2719');
+    c2.fillStyle = g; c2.beginPath(); c2.arc(size/2, size/2, size*.37, 0, Math.PI*2); c2.fill();
+  }
+  setState('thinking');
+})();
+</script>
+</body>
+</html>

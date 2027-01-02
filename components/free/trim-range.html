@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>剪声刻尺 · Trim Range（原创结构变体）</title>
+<!--
+  原创结构变体：剪声刻尺（Trim Range）
+  只参考公开演示的交互机制：拖两端裁切/拖选区平移/最小 1s/0.1s 步进/播放选中段/键盘微调。
+  结构改为左右双栏走带柱 + 主轨；手柄改全高 16px 卡扣（命中 32px）；起止独立票格；代码与视觉从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.13);
+    --copper:#c08b55;
+    --copper-hi:#e6c39a;
+    --ease:cubic-bezier(.23,1,.32,1);
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .tr{
+    position:relative;width:min(440px,100%);display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;
+    padding:10px;border-radius:22px;background:var(--surface);border:1px solid var(--line);color:var(--ink);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 28px -18px rgba(0,0,0,.55);
+    user-select:none;-webkit-user-select:none;
+  }
+  /* 左：走带柱 */
+  .tr__rail{
+    display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 5px 8px;border-radius:15px;
+    background:var(--surface-2);border:1px solid rgba(243,232,218,.08);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .tr__play{
+    position:relative;flex:none;width:38px;height:38px;margin:0;padding:0;border-radius:50%;
+    border:1px solid rgba(243,232,218,.14);background:linear-gradient(180deg,rgba(243,232,218,.11),rgba(243,232,218,.045));
+    color:var(--ink);display:grid;place-items:center;cursor:pointer;outline:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 3px 8px -4px rgba(0,0,0,.6);
+    transition:transform 220ms cubic-bezier(.34,1.45,.64,1),background .16s ease,border-color .16s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .tr__play:hover{background:linear-gradient(180deg,rgba(243,232,218,.16),rgba(243,232,218,.07));border-color:rgba(243,232,218,.24);transform:scale(1.04)}
+  .tr__play:active{transform:scale(.91)}
+  .tr__play:focus-visible{outline:2px solid var(--copper-hi);outline-offset:2px}
+  .tr__play svg{position:absolute;width:18px;height:18px;transition:opacity 170ms ease,transform 170ms ease}
+  .tr__play .ic-pause{opacity:0;transform:scale(.8)}
+  .tr__play.is-playing .ic-play{opacity:0;transform:scale(.8)}
+  .tr__play.is-playing .ic-pause{opacity:1;transform:scale(1)}
+  .tr__stamps{display:flex;flex-direction:column;gap:5px;width:100%}
+  .tr__stamp{
+    width:100%;min-height:46px;padding:5px 2px 4px;border-radius:9px;background:var(--inset);
+    border:1px solid rgba(243,232,218,.09);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    color:var(--ink);transition:border-color .15s ease,background .15s ease,color .15s ease;
+  }
+  .tr__stamp span:first-child{font-size:8.5px;line-height:1;letter-spacing:.14em;color:var(--muted);transition:color .15s ease}
+  .tr__stamp b{font-size:11.5px;line-height:1;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+  .tr__stamp.is-active{border-color:rgba(192,139,85,.62);background:rgba(192,139,85,.13);color:var(--copper-hi)}
+  .tr__stamp.is-active span:first-child{color:rgba(230,195,154,.8)}
+  .tr__dur{
+    width:100%;height:32px;display:flex;align-items:center;justify-content:center;gap:2px;padding:0 1px;border-radius:9px;
+    background:rgba(192,139,85,.16);border:1px solid rgba(192,139,85,.34);color:var(--copper-hi);
+    font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.03em;white-space:nowrap;
+    transition:transform 190ms cubic-bezier(.34,1.56,.64,1),background .15s ease,border-color .15s ease;
+  }
+  .tr__dur.is-active{transform:scale(1.05);background:rgba(192,139,85,.24);border-color:rgba(192,139,85,.55)}
+  .tr__dur svg{flex:none;width:12px;height:12px;opacity:.8}
+  /* 右：主轨 */
+  .tr__main{min-width:0;display:flex;flex-direction:column;gap:5px;padding:2px 2px 2px 0}
+  .tr__ruler{display:flex;justify-content:space-between;align-items:flex-end;height:18px;padding:0 16px 3px;font-size:9px;letter-spacing:.01em;color:rgba(243,232,218,.4);font-variant-numeric:tabular-nums}
+  .tr__ruler span{position:relative;line-height:1;white-space:nowrap}
+  .tr__ruler span::after{content:"";position:absolute;left:50%;top:11px;width:1px;height:4px;background:rgba(243,232,218,.22);transform:translateX(-50%)}
+  .tr__bay{
+    flex:1;min-height:94px;display:flex;align-items:center;padding:0 16px;border-radius:14px;
+    background:var(--inset);border:1px solid rgba(243,232,218,.07);
+    box-shadow:inset 0 1px 0 rgba(0,0,0,.35),inset 0 -1px 0 rgba(255,255,255,.03);
+  }
+  .tr__track{position:relative;width:100%;height:78px;cursor:pointer;outline:none;touch-action:none}
+  .tr__wave{position:absolute;left:0;right:0;top:9px;bottom:9px;display:flex;align-items:center;gap:min(1.15px,.3%);pointer-events:none}
+  .tr__wave i{display:block;flex:1 1 0;min-width:0;height:var(--h,20%);border-radius:2px;background:currentColor}
+  .tr__wave--base{color:rgba(243,232,218,.21)}
+  .tr__wave--on{color:var(--copper);clip-path:inset(0 calc(100% - var(--e,75%)) 0 var(--s,20%));transition:color .16s ease}
+  .tr__sel{
+    position:absolute;top:0;bottom:0;left:var(--s,20%);width:calc(var(--e,75%) - var(--s,20%));
+    border-radius:8px;background:rgba(192,139,85,.115);pointer-events:none;
+    box-shadow:inset 0 1.5px 0 var(--copper),inset 0 -1.5px 0 var(--copper);
+    transition:background .15s ease,box-shadow .15s ease;
+  }
+  .tr__track.is-active .tr__sel{background:rgba(192,139,85,.2)}
+  .tr__thumb{
+    position:absolute;top:0;height:100%;width:32px;margin:0;padding:0;border:0;background:transparent;
+    transform:translateX(-50%);cursor:ew-resize;outline:none;z-index:3;-webkit-tap-highlight-color:transparent;
+  }
+  .tr__grip{
+    position:absolute;left:8px;top:0;width:16px;height:100%;border-radius:6px;background:var(--copper);
+    display:grid;place-items:center;color:#2a1d12;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 2px 6px rgba(0,0,0,.35);
+    transition:transform 160ms cubic-bezier(.34,1.56,.64,1),background .16s ease;
+    transform-origin:50% 50%;
+  }
+  .tr__thumb:hover .tr__grip, .tr__thumb.is-held .tr__grip{transform:scaleX(1.16);background:#d09a63}
+  .tr__grip i{display:block;width:3px;height:17px;border-radius:2px;background:rgba(42,29,18,.62);transition:height 160ms ease}
+  .tr__thumb:hover .tr__grip i, .tr__thumb.is-held .tr__grip i{height:24px}
+  .tr__thumb:focus-visible .tr__grip{outline:2px solid var(--copper-hi);outline-offset:2px}
+  .tr__cursor{
+    position:absolute;top:-3px;bottom:-3px;width:2px;left:0;transform:translateX(-50%);border-radius:2px;
+    background:var(--ink);box-shadow:0 0 4px rgba(0,0,0,.5);opacity:0;pointer-events:none;z-index:2;
+    transition:opacity .12s ease;
+  }
+  .tr__cursor.is-on{opacity:1}
+  .tr__cursor::before{
+    content:"";position:absolute;left:50%;top:-1px;transform:translateX(-50%);width:9px;height:10px;background:var(--copper-hi);
+    clip-path:polygon(0 0,100% 0,100% 58%,50% 100%,0 58%);
+  }
+  .tr__foot{display:flex;justify-content:space-between;align-items:center;height:16px;padding:0 3px 0 4px;font-size:9.5px;letter-spacing:.05em;color:rgba(243,232,218,.38);white-space:nowrap}
+  .tr__foot b{font-weight:600;color:rgba(243,232,218,.52);font-variant-numeric:tabular-nums}
+  @media (max-width:420px){
+    .stage{padding:16px}
+    .tr{grid-template-columns:52px minmax(0,1fr);gap:8px;padding:8px;border-radius:20px}
+    .tr__rail{padding:7px 4px}
+    .tr__play{width:36px;height:36px}
+    .tr__stamp{min-height:42px}
+    .tr__stamp b{font-size:10.5px}
+    .tr__dur{height:30px;font-size:10px;letter-spacing:-.04em;gap:2px}
+    .tr__dur svg{width:10px;height:10px}
+    .tr__ruler{padding:0 16px 3px;font-size:8px}
+    .tr__bay{padding:0 16px;min-height:88px}
+    .tr__foot{font-size:8.5px}
+    .tr__foot span:first-child{display:none}
+    .tr__foot{justify-content:flex-end}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .tr__play,.tr__play svg,.tr__grip,.tr__grip i,.tr__dur,.tr__sel,.tr__stamp,.tr__cursor{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="tr" id="tr" aria-label="剪声刻尺">
+    <div class="tr__rail">
+      <button class="tr__play" id="trPlay" type="button" aria-label="播放选区">
+        <svg class="ic-play" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.2 3.9c0-1.1 1.2-1.8 2.2-1.2l8 5.7c.9.6.9 1.9 0 2.5l-8 5.7c-1 .7-2.2 0-2.2-1.2V3.9z"/></svg>
+        <svg class="ic-pause" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4.5" y="3.2" width="4.2" height="13.6" rx="1.4"/><rect x="11.3" y="3.2" width="4.2" height="13.6" rx="1.4"/></svg>
+      </button>
+      <div class="tr__stamps">
+        <div class="tr__stamp" id="trStartCell"><span>起</span><b id="trStartTxt">0:06.0</b></div>
+        <div class="tr__stamp" id="trEndCell"><span>止</span><b id="trEndTxt">0:22.5</b></div>
+      </div>
+      <div class="tr__dur" id="trDur">
+        <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="15" r="2.4"/><circle cx="14.5" cy="15" r="2.4"/><path d="M6.8 12.9 14.2 3.8M13.2 12.9 5.8 3.8"/></svg>
+        <span id="trDurTxt">16.5s</span>
+      </div>
+    </div>
+    <div class="tr__main">
+      <div class="tr__ruler" id="trRuler" aria-hidden="true"></div>
+      <div class="tr__bay">
+        <div class="tr__track" id="trTrack" style="--s:20%;--e:75%">
+          <div class="tr__wave tr__wave--base" id="trWaveBase" aria-hidden="true"></div>
+          <div class="tr__sel" aria-hidden="true"></div>
+          <div class="tr__wave tr__wave--on" id="trWaveOn" aria-hidden="true"></div>
+          <div class="tr__cursor" id="trCursor" aria-hidden="true"></div>
+          <button class="tr__thumb" id="trThumbS" type="button" data-part="0" role="slider" aria-label="片段起点" aria-valuemin="0" aria-valuemax="29" aria-valuenow="6" aria-valuetext="0:06.0"><span class="tr__grip"><i></i></span></button>
+          <button class="tr__thumb" id="trThumbE" type="button" data-part="1" role="slider" aria-label="片段终点" aria-valuemin="7" aria-valuemax="30" aria-valuenow="22.5" aria-valuetext="0:22.5"><span class="tr__grip"><i></i></span></button>
+        </div>
+      </div>
+      <div class="tr__foot"><span>拖手柄裁切 · 拖选区平移 · 拖动中</span><b id="trFoot">精度 0.1s · 最小 1.0s</b></div>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('tr');
+  const track = document.getElementById('trTrack');
+  const playBtn = document.getElementById('trPlay');
+  const startTxt = document.getElementById('trStartTxt');
+  const endTxt = document.getElementById('trEndTxt');
+  const durTxt = document.getElementById('trDurTxt');
+  const durBox = document.getElementById('trDur');
+  const startCell = document.getElementById('trStartCell');
+  const endCell = document.getElementById('trEndCell');
+  const thumbS = document.getElementById('trThumbS');
+  const thumbE = document.getElementById('trThumbE');
+  const cursorEl = document.getElementById('trCursor');
+  const ruler = document.getElementById('trRuler');
+  const foot = document.getElementById('trFoot');
+
+  const TOTAL = 30, MIN = 1, STEP = 0.1, PREC = 1, N = 128;
+  let start = 6, end = 22.5, cursor = null, playing = false, active = null, drag = null;
+  let anim = 0, playBase = 0, playT0 = 0;
+
+  // 刻度尺 0:00 → 0:30
+  const labels = [];
+  for (let s = 0; s <= TOTAL; s += 5) labels.push(s === 0 || s === TOTAL ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`);
+  ruler.innerHTML = labels.map(t => `<span>${t}</span>`).join('');
+
+  // 原创波形（128 根，固定随机种子）
+  function waveH(i){
+    const u = i / (N - 1);
+    const gate = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, u))), 0.28);
+    const phrases = 0.42 + 0.58 * Math.abs(Math.sin(u * 19.2 + 0.7) * Math.cos(u * 7.1 - 0.4));
+    const grain = 0.62 + 0.38 * Math.abs(Math.sin(i * 1.93 + Math.sin(i * 0.37) * 2.1));
+    const spike = Math.pow(Math.abs(Math.sin(i * 0.263 + 1.4)), 7) * 0.34;
+    const h = 0.10 + gate * phrases * grain * (0.54 + spike);
+    return Math.max(8, Math.min(96, h * 100));
+  }
+  const bars = Array.from({length:N}, (_, i) => `<i style="--h:${waveH(i).toFixed(1)}%"></i>`).join('');
+  document.getElementById('trWaveBase').innerHTML = bars;
+  document.getElementById('trWaveOn').innerHTML = bars;
+
+  const round = v => Math.round(v * 1000) / 1000;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(v, lo));
+  const snap = v => Math.round(v / STEP) * STEP;
+  const fmt = (s, prec=PREC) => {
+    const n = Number(s.toFixed(prec));
+    const m = Math.floor(n / 60), sec = n - m * 60;
+    return `${m}:${sec.toFixed(prec).padStart(prec ? 3 + prec : 2, '0')}`;
+  };
+  const fmtDur = d => `${Number(d.toFixed(PREC)).toFixed(PREC)}s`;
+
+  function shiftRange(lo, hi, part, delta){
+    if (part === 0) return [round(clamp(snap(lo + delta), 0, hi - MIN)), hi];
+    if (part === 1) return [lo, round(clamp(snap(hi + delta), lo + MIN, TOTAL))];
+    const off = clamp(snap(delta), -lo, TOTAL - hi);
+    return [round(lo + off), round(hi + off)];
+  }
+
+  function setActive(part){
+    active = part;
+    [thumbS, thumbE].forEach((el, i) => el.classList.toggle('is-held', part === i || part === 'range'));
+    track.classList.toggle('is-active', part !== null);
+    startCell.classList.toggle('is-active', part === 0 || part === 'range' || playing);
+    endCell.classList.toggle('is-active', part === 1 || part === 'range');
+    durBox.classList.toggle('is-active', part !== null);
+    foot.textContent = part === 'range' ? '移动选区' : part === 0 ? '调整起点' : part === 1 ? '调整终点' : '精度 0.1s · 最小 1.0s';
+  }
+
+  function apply(){
+    const sPct = start / TOTAL * 100, ePct = end / TOTAL * 100;
+    track.style.setProperty('--s', sPct + '%');
+    track.style.setProperty('--e', ePct + '%');
+    startTxt.textContent = fmt(cursor === null ? start : cursor);
+    endTxt.textContent = fmt(end);
+    durTxt.textContent = fmtDur(end - start);
+    thumbS.style.left = sPct + '%';
+    thumbE.style.left = ePct + '%';
+    thumbS.setAttribute('aria-valuemax', String(round(end - MIN)));
+    thumbS.setAttribute('aria-valuenow', String(start));
+    thumbS.setAttribute('aria-valuetext', fmt(start));
+    thumbE.setAttribute('aria-valuemin', String(round(start + MIN)));
+    thumbE.setAttribute('aria-valuemax', String(TOTAL));
+    thumbE.setAttribute('aria-valuenow', String(end));
+    thumbE.setAttribute('aria-valuetext', fmt(end));
+    if (cursor !== null && cursor >= start && cursor <= end) {
+      cursorEl.classList.add('is-on');
+      cursorEl.style.left = (cursor / TOTAL * 100) + '%';
+    } else {
+      cursorEl.classList.remove('is-on');
+    }
+    playBtn.classList.toggle('is-playing', playing);
+    playBtn.setAttribute('aria-label', playing ? '暂停预览' : '播放选区');
+    startCell.classList.toggle('is-active', active === 0 || active === 'range' || playing || cursor !== null);
+  }
+
+  function stopPlay(keepCursor){
+    cancelAnimationFrame(anim);
+    playing = false;
+    if (!keepCursor) { cursor = null; playBase = 0; }
+    apply();
+  }
+
+  function togglePlay(){
+    if (playing) {
+      const keep = cursor;
+      stopPlay(false);
+      cursor = keep;
+      playBase = keep || 0;
+      apply();
+      return;
+    }
+    let at = (cursor === null || playBase >= end || cursor >= end) ? start : cursor;
+    playing = true;
+    cursor = at;
+    playBase = at;
+    playT0 = performance.now();
+    apply();
+    const tick = now => {
+      if (!playing) return;
+      const t = clamp(playBase + (now - playT0) / 1000, start, end);
+      cursor = t;
+      apply();
+      if (t >= end - 0.0005) { stopPlay(false); playBase = 0; return; }
+      anim = requestAnimationFrame(tick);
+    };
+    anim = requestAnimationFrame(tick);
+  }
+
+  function cue(t){
+    stopPlay(false);
+    let target = clamp(t, start, end);
+    cursor = target <= start + 0.001 ? null : target;
+    playBase = target;
+    apply();
+  }
+
+  function setPoints(lo, hi){
+    if (lo === start && hi === end) return;
+    stopPlay(false);
+    playBase = 0;
+    start = lo; end = hi;
+    apply();
+  }
+
+  function onDown(e){
+    if (drag || !e.isPrimary || e.button !== 0) return;
+    const rect = track.getBoundingClientRect();
+    const where = clamp((e.clientX - rect.left) / rect.width, 0, 1) * TOTAL;
+    const handle = e.target.closest('.tr__thumb');
+    const part = handle ? +handle.dataset.part : (where >= start && where <= end) ? 'range' : where < (start + end) / 2 ? 0 : 1;
+    try { track.setPointerCapture(e.pointerId); } catch {}
+    const prev = [start, end];
+    const next = (handle || part === 'range') ? prev : shiftRange(prev[0], prev[1], part, where - prev[part]);
+    drag = { id:e.pointerId, part, x:e.clientX, initial:next, last:next };
+    setActive(part);
+    if (!handle && part !== 'range') setPoints(next[0], next[1]);
+  }
+  function onMove(e){
+    if (!drag || drag.id !== e.pointerId) return;
+    const rect = track.getBoundingClientRect();
+    const delta = (e.clientX - drag.x) / rect.width * TOTAL;
+    const next = shiftRange(drag.initial[0], drag.initial[1], drag.part, delta);
+    drag.last = next;
+    setPoints(next[0], next[1]);
+  }
+  function onUp(e){
+    if (!drag || drag.id !== e.pointerId) return;
+    const d = drag;
+    let clickedRange = false;
+    let clickTime = 0;
+    if (e.type === 'pointerup' && d.part === 'range' && Math.abs(e.clientX - d.x) < 3 && d.last[0] === d.initial[0]) {
+      const rect = track.getBoundingClientRect();
+      clickTime = clamp((e.clientX - rect.left) / rect.width, 0, 1) * TOTAL;
+      clickedRange = true;
+    }
+    drag = null;
+    setActive(null);
+    if (clickedRange) cue(clickTime);
+    else apply();
+  }
+  track.addEventListener('pointerdown', onDown);
+  track.addEventListener('pointermove', onMove);
+  track.addEventListener('pointerup', onUp);
+  track.addEventListener('pointercancel', onUp);
+  track.addEventListener('lostpointercapture', onUp);
+  playBtn.addEventListener('click', togglePlay);
+
+  function key(e, i){
+    const map = { ArrowLeft:-STEP, ArrowRight:STEP, ArrowDown:-STEP, ArrowUp:STEP, PageDown:-STEP*10, PageUp:STEP*10, Home:-TOTAL-STEP, End:TOTAL+STEP };
+    if (!Object.prototype.hasOwnProperty.call(map, e.key)) return;
+    e.preventDefault();
+    const part = e.shiftKey ? 'range' : i;
+    const next = shiftRange(start, end, part, map[e.key]);
+    setPoints(next[0], next[1]);
+  }
+  thumbS.addEventListener('keydown', e => key(e, 0));
+  thumbE.addEventListener('keydown', e => key(e, 1));
+  // 点击轨道空白也可直接定位，不依赖浏览器 focus 行为
+  apply();
+})();
+</script>
+</body>
+</html>

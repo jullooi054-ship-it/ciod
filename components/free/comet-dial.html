@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>彗星刻度盘 · Comet Dial（原创扁平变体）</title>
+<!--
+  原创变体：彗星刻度盘（Comet Dial）
+  只参考公开演示的交互机制：320° 圆弧（底部 40° 缺口）环形滑杆，按下/拖动按角度映射数值，
+  显示值带轻微弹簧过冲；快速拖动时圆点后方出现 12 段渐淡彗尾。
+  图形、刻度、文案、配色与代码从零原创；透明宿主，扁平深咖圆盘面。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.62);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .cd{
+    position:relative;width:250px;height:250px;border-radius:50%;isolation:isolate;overflow:hidden;
+    background:var(--surface);border:1px solid var(--line);color:var(--ink);
+    box-shadow:0 16px 34px -24px rgba(0,0,0,.55);
+    touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  .cd::after{
+    content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:2;
+    background:linear-gradient(112deg,transparent 40%,rgba(255,246,232,.045) 50%,transparent 60%);
+    background-size:260% 100%;background-position:135% 0;
+    animation:cdSheen 9s ease-in-out infinite;
+  }
+  @keyframes cdSheen{0%,36%{background-position:135% 0}74%,100%{background-position:-60% 0}}
+  .cd.kb-focus{outline:1.5px solid var(--copper);outline-offset:3px}
+  .cd__ring{
+    position:relative;z-index:1;display:block;width:250px;height:250px;overflow:visible;outline:none;cursor:grab;
+  }
+  .cd.is-active .cd__ring{cursor:grabbing}
+  .cd__track{fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;opacity:.16}
+  .cd__lit{fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;opacity:.82}
+  .cd__ticks{pointer-events:none}
+  .cd__comet path{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+  .cd__head{pointer-events:none}
+  .cd__halo{animation:cdHalo 4.2s ease-in-out infinite}
+  @keyframes cdHalo{0%,100%{opacity:.09}50%{opacity:.15}}
+  .cd.is-active .cd__halo{animation:none;opacity:.15}
+  .cd__readout{
+    position:absolute;inset:0;z-index:3;display:grid;place-items:center;pointer-events:none;
+  }
+  .cd__value{display:flex;align-items:baseline;gap:2px;transform:translateY(-1px)}
+  .cd__figure{
+    font-size:40px;font-weight:300;letter-spacing:-.02em;line-height:1;color:var(--ink);
+    font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+  }
+  .cd__unit{font-size:14px;font-weight:500;line-height:1;color:rgba(243,232,218,.5)}
+  @media (prefers-reduced-motion:reduce){
+    .cd::after,.cd__halo{animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="cd" id="cd">
+    <svg class="cd__ring" id="cdRing" viewBox="0 0 200 200" role="slider" tabindex="0" aria-label="能量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-valuetext="62%">
+      <g class="cd__ticks" stroke="currentColor" stroke-linecap="round" aria-hidden="true"></g>
+      <path class="cd__track" d="" stroke-width="5"></path>
+      <path class="cd__lit" d="" stroke-width="5"></path>
+      <g class="cd__comet" aria-hidden="true"></g>
+      <g class="cd__head" id="cdHead" aria-hidden="true">
+        <circle class="cd__halo" r="14.875" fill="currentColor" opacity=".09"></circle>
+        <circle r="8.5" fill="currentColor"></circle>
+      </g>
+    </svg>
+    <div class="cd__readout" aria-hidden="true">
+      <span class="cd__value"><span class="cd__figure" id="cdFigure">62</span><span class="cd__unit">%</span></span>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const cd = document.getElementById('cd');
+  const ring = document.getElementById('cdRing');
+  const ticksG = ring.querySelector('.cd__ticks');
+  const track = ring.querySelector('.cd__track');
+  const lit = ring.querySelector('.cd__lit');
+  const cometG = ring.querySelector('.cd__comet');
+  const head = document.getElementById('cdHead');
+  const figure = document.getElementById('cdFigure');
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const CX = 100, CY = 100, R = 80, A0 = 110, SWEEP = 320, NT = 12;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rad = d => d * Math.PI / 180;
+  const f = n => n.toFixed(3);
+  const pt = (deg, r = R) => [CX + r * Math.cos(rad(deg)), CY + r * Math.sin(rad(deg))];
+
+  // 轨道：110° 起顺时针 320° 到 430°（屏幕坐标），底部留 40° 缺口
+  const [sx, sy] = pt(A0);
+  const [ex, ey] = pt(A0 + SWEEP);
+  track.setAttribute('d', `M ${f(sx)} ${f(sy)} A ${R} ${R} 0 1 1 ${f(ex)} ${f(ey)}`);
+
+  // 41 根刻度，每 8°，每 5 根加长
+  for (let k = 0; k <= 40; k++) {
+    const ang = A0 + k * 8;
+    const major = k % 5 === 0;
+    const r1 = major ? 59 : 63.4, r2 = 66;
+    const [x1, y1] = pt(ang, r1);
+    const [x2, y2] = pt(ang, r2);
+    const ln = document.createElementNS(SVG_NS, 'line');
+    ln.setAttribute('x1', f(x1)); ln.setAttribute('y1', f(y1));
+    ln.setAttribute('x2', f(x2)); ln.setAttribute('y2', f(y2));
+    ln.setAttribute('stroke-width', major ? '1.6' : '1');
+    ln.setAttribute('opacity', major ? '0.48' : '0.21');
+    ticksG.appendChild(ln);
+  }
+
+  // 12 段短弧彗尾
+  const tailPaths = [];
+  for (let i = 0; i < NT; i++) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('opacity', '0');
+    cometG.appendChild(p);
+    tailPaths.push(p);
+  }
+
+  const arcPath = (a0, a1, r = R) => {
+    const d = a1 - a0;
+    if (d <= 0.02) return '';
+    const [x0, y0] = pt(a0, r);
+    const [x1, y1] = pt(a1, r);
+    return `M ${f(x0)} ${f(y0)} A ${r} ${r} 0 ${d > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`;
+  };
+
+  let target = 62, disp = 62, vel = 0;
+  let dragging = false, pointerId = null;
+  let tail = [], tailFade = 0, prevHead = A0 + 62 * 3.2;
+  let lastShown = 62;
+  let raf = 0, lastT = 0, active = false;
+  let kbModality = false;
+
+  window.addEventListener('keydown', () => { kbModality = true; }, true);
+  window.addEventListener('pointerdown', () => { kbModality = false; cd.classList.remove('kb-focus'); }, true);
+  ring.addEventListener('focus', () => { cd.classList.toggle('kb-focus', kbModality); });
+  ring.addEventListener('blur', () => cd.classList.remove('kb-focus'));
+
+  function wake() {
+    if (active) return;
+    active = true;
+    lastT = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function setTarget(v, instant = false) {
+    v = clamp(v, 0, 100);
+    target = v;
+    if (instant) { disp = v; vel = 0; }
+    wake();
+  }
+
+  function renderTail(headAngle, speedDeg, dt) {
+    if (speedDeg > 0.18) {
+      tail.unshift(prevHead);
+      if (tail.length > NT) tail.length = NT;
+      tailFade = Math.min(1, Math.max(tailFade, clamp((speedDeg - 0.12) / 1.3, 0.25, 1)));
+    } else {
+      tailFade *= Math.exp(-dt / 0.05);
+      if (tailFade < 0.015) { tailFade = 0; tail = []; }
+    }
+    for (let i = 0; i < NT; i++) {
+      if (i < tail.length && tailFade > 0) {
+        const a = tail[i];
+        tailPaths[i].setAttribute('d', arcPath(a - 2.8, a + 0.15, R - 7.5));
+        tailPaths[i].setAttribute('opacity', (0.5 * (1 - i / (NT + 0.5)) * tailFade).toFixed(3));
+      } else {
+        tailPaths[i].setAttribute('opacity', '0');
+      }
+    }
+  }
+
+  function render(headAngle, speedDeg, dt) {
+    const drawn = clamp(disp, 0, 100);
+    const deg = A0 + drawn / 100 * SWEEP;
+    lit.setAttribute('d', arcPath(A0, deg));
+    const [hx, hy] = pt(deg);
+    head.setAttribute('transform', `translate(${f(hx)} ${f(hy)})`);
+    const shown = clamp(Math.round(disp), 0, 100);
+    if (shown !== lastShown) {
+      lastShown = shown;
+      figure.textContent = String(shown);
+      ring.setAttribute('aria-valuenow', String(shown));
+      ring.setAttribute('aria-valuetext', shown + '%');
+    }
+    renderTail(headAngle, speedDeg, dt);
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.032, Math.max(0, (now - lastT) / 1000));
+    lastT = now;
+    const W = 20, Z = 0.44, K = W * W, C = 2 * Z * W;
+    let rem = dt;
+    while (rem > 0) {
+      const h = Math.min(rem, 1 / 120);
+      rem -= h;
+      const a = -K * (disp - target) - C * vel;
+      vel += a * h;
+      disp += vel * h;
+    }
+    const headAngle = A0 + clamp(disp, 0, 100) / 100 * SWEEP;
+    const speedDeg = Math.abs(headAngle - prevHead);
+    render(headAngle, speedDeg, dt);
+    prevHead = headAngle;
+
+    const springMoving = Math.abs(disp - target) > 0.015 || Math.abs(vel) > 0.025;
+    if (springMoving || dragging || tail.length > 0 || tailFade > 0.015) {
+      raf = requestAnimationFrame(tick);
+    } else {
+      active = false;
+      if (Math.abs(disp - target) < 0.006) { disp = target; vel = 0; }
+    }
+  }
+
+  function angleFromPoint(clientX, clientY) {
+    const r = cd.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const dx = clientX - cx, dy = clientY - cy;
+    if (Math.hypot(dx, dy) < 6) return null;
+    let theta = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (theta < 0) theta += 360;
+    let off = (theta - A0 + 360) % 360;
+    if (off <= SWEEP) return off / SWEEP * 100;
+    const toStart = 360 - off, toEnd = off - SWEEP;
+    return toStart <= toEnd ? 0 : 100;
+  }
+
+  function pointToValue(e) {
+    const v = angleFromPoint(e.clientX, e.clientY);
+    if (v !== null) setTarget(v);
+  }
+
+  cd.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    ring.focus({preventScroll: true});
+    dragging = true;
+    pointerId = e.pointerId;
+    cd.classList.add('is-active');
+    try { cd.setPointerCapture(pointerId); } catch (_) {}
+    pointToValue(e);
+  });
+  cd.addEventListener('pointermove', e => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    pointToValue(e);
+  });
+  function endDrag(e) {
+    if (!dragging || (e && e.pointerId !== pointerId)) return;
+    dragging = false;
+    cd.classList.remove('is-active');
+    try { if (pointerId !== null && cd.hasPointerCapture(pointerId)) cd.releasePointerCapture(pointerId); } catch (_) {}
+    pointerId = null;
+    wake();
+  }
+  cd.addEventListener('pointerup', endDrag);
+  cd.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointerup', endDrag);
+
+  ring.addEventListener('keydown', e => {
+    let next = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = target + 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = target - 1;
+    else if (e.key === 'PageUp') next = target + 10;
+    else if (e.key === 'PageDown') next = target - 10;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 100;
+    if (next === null) return;
+    e.preventDefault();
+    cd.classList.add('kb-focus');
+    setTarget(next);
+  });
+
+  setTarget(62, true);
+  render(A0 + 62 * 3.2, 0, 0);
+  active = false;
+  cancelAnimationFrame(raf);
+})();
+</script>
+</body>
+</html>

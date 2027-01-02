@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>波峰滑杆 · Wake Slider（原创扁平变体）</title>
+<!--
+  原创变体：波峰滑杆（Wake Slider）
+  只参考公开演示的交互机制：32 根 5×12px 竖条组成滑杆，拖过时指针附近 6 根竖条隆起尾波，
+  停住约半秒衰减回静止；右侧读数与亮条数同步。配色、布局与代码从零原创，扁平深咖底托。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.62);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .ws{
+    position:relative;width:min(336px,calc(100vw - 32px));height:64px;padding:0 12px;border-radius:18px;isolation:isolate;
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:0 12px 26px -20px rgba(0,0,0,.55);
+    display:flex;align-items:center;gap:10px;color:var(--ink);overflow:hidden;
+  }
+  .ws::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;
+    background:linear-gradient(106deg,transparent 40%,rgba(255,246,232,.045) 50%,transparent 60%);
+    background-size:260% 100%;background-position:135% 0;
+    animation:wsSheen 8.8s ease-in-out infinite;
+  }
+  @keyframes wsSheen{0%,34%{background-position:135% 0}72%,100%{background-position:-60% 0}}
+  .ws.kb-focus{outline:1.5px solid var(--copper);outline-offset:3px}
+  .ws__track{
+    position:relative;z-index:1;flex:1 1 auto;min-width:0;height:56px;display:flex;align-items:center;justify-content:space-between;
+    cursor:pointer;outline:none;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  .ws__bar{
+    flex:0 0 4px;width:4px;height:12px;border-radius:2px;background:rgba(243,232,218,.18);
+    will-change:height;transition:background-color .14s ease;
+  }
+  .ws__bar.is-on{background:var(--ink)}
+  .ws__val{
+    position:relative;z-index:2;flex:0 0 26px;width:26px;text-align:right;
+    font-size:13px;font-weight:600;line-height:1;letter-spacing:.01em;color:rgba(243,232,218,.82);
+    font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+  }
+  @media (prefers-reduced-motion:reduce){
+    .ws::after{animation:none!important}
+    .ws__bar{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="ws" id="ws" role="group" aria-label="波峰滑杆">
+    <div class="ws__track" id="wsTrack" role="slider" tabindex="0" aria-label="唤醒强度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="50"></div>
+    <span class="ws__val" id="wsVal" aria-hidden="true">50</span>
+  </div>
+</div>
+<script>
+(() => {
+  const ws = document.getElementById('ws');
+  const track = document.getElementById('wsTrack');
+  const readout = document.getElementById('wsVal');
+
+  const N = 32, REST = 12, REACH = 6, SKEW = 0.6;
+  const PEAK = 42;            // 波峰目标抬升，弹簧过冲后峰值约 38–42px
+  const TAU = 0.16;           // 指针停住后波峰能量衰减
+  const W = 34, Z = 0.62;     // 竖条高度弹簧：约 80ms 到峰，600ms 回落至 12.8px
+  const K = W * W, C = 2 * Z * W;
+  const SHIFT = 1.1;          // 波峰向运动后方偏移
+  const SIG_AHEAD = 1.5, SIG_BEHIND = 2.85; // 前方陡、后方拖尾约 6 根
+
+  const pos = new Float32Array(N);
+  const vel = new Float32Array(N);
+  const amp = new Float32Array(N);
+  const shown = new Float32Array(N);
+  const bars = [];
+
+  let value = 50;
+  let raf = 0, lastT = 0, active = false;
+  let dragging = false, pointerId = null, prevVal = 50;
+  let kbModality = false;
+
+  window.addEventListener('keydown', () => { kbModality = true; }, true);
+  window.addEventListener('pointerdown', () => { kbModality = false; ws.classList.remove('kb-focus'); }, true);
+  track.addEventListener('focus', () => { ws.classList.toggle('kb-focus', kbModality); });
+  track.addEventListener('blur', () => ws.classList.remove('kb-focus'));
+
+  for (let i = 0; i < N; i++) {
+    const b = document.createElement('span');
+    b.className = 'ws__bar';
+    b.style.height = REST + 'px';
+    track.appendChild(b);
+    bars.push(b);
+    pos[i] = REST; shown[i] = REST;
+  }
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function paintValue() {
+    readout.textContent = String(value);
+    track.setAttribute('aria-valuenow', String(value));
+    track.setAttribute('aria-valuetext', String(value));
+    const onCount = Math.floor(value / 100 * N);
+    for (let i = 0; i < N; i++) bars[i].classList.toggle('is-on', i < onCount);
+  }
+
+  function setValue(v) {
+    v = clamp(Math.round(v), 0, 100);
+    if (v === value) return false;
+    value = v;
+    paintValue();
+    return true;
+  }
+
+  function kick(centerIdx, speed, dir) {
+    speed = clamp(speed, 0, 1);
+    if (speed <= 0.02) return;
+    // 波形围住当前指针并略向运动后方偏移：前方 1.5 根陡收，后方约 4 根拖尾
+    const peakCenter = centerIdx - dir * SHIFT;
+    for (let i = 0; i < N; i++) {
+      const d = i - peakCenter;
+      const ahead = dir >= 0 ? d > 0 : d < 0;
+      const sigma = ahead ? SIG_AHEAD : SIG_BEHIND;
+      const w = Math.exp(-(d * d) / (2 * sigma * sigma));
+      amp[i] = w < 0.006 ? 0 : PEAK * speed * w;
+    }
+    wake();
+  }
+
+  function wake() {
+    if (active) return;
+    active = true;
+    lastT = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.032, Math.max(0, (now - lastT) / 1000));
+    lastT = now;
+    const decay = Math.exp(-dt / TAU);
+    let moving = false;
+    for (let i = 0; i < N; i++) {
+      amp[i] *= decay;
+      if (amp[i] < 0.025) amp[i] = 0;
+      const goal = REST + amp[i];
+      let rem = dt;
+      while (rem > 0) {
+        const h = Math.min(rem, 1 / 160);
+        rem -= h;
+        const a = -K * (pos[i] - goal) - C * vel[i];
+        vel[i] += a * h;
+        pos[i] += vel[i] * h;
+      }
+      if (pos[i] < REST) { pos[i] = REST; if (vel[i] < 0) vel[i] = 0; }
+      if (Math.abs(pos[i] - REST) > 0.035 || Math.abs(vel[i]) > 0.04 || amp[i] > 0.025) moving = true;
+      if (Math.abs(pos[i] - shown[i]) > 0.02) {
+        shown[i] = pos[i];
+        bars[i].style.height = pos[i].toFixed(2) + 'px';
+      }
+    }
+    if (moving) {
+      raf = requestAnimationFrame(frame);
+    } else {
+      for (let i = 0; i < N; i++) {
+        if (shown[i] !== REST) { pos[i] = REST; vel[i] = 0; amp[i] = 0; shown[i] = REST; bars[i].style.height = REST + 'px'; }
+      }
+      active = false;
+    }
+  }
+
+  function valueFromX(clientX) {
+    const r = track.getBoundingClientRect();
+    const pad = 3;
+    const frac = clamp((clientX - r.left - pad) / Math.max(1, r.width - pad * 2), 0, 1);
+    return { frac, v: Math.round(frac * 100) };
+  }
+
+  function moveTo(clientX, isDown) {
+    const { frac, v } = valueFromX(clientX);
+    const old = value;
+    if (setValue(v)) {
+      const dv = v - old;
+      const speed = clamp(0.55 + Math.abs(dv) / 8, 0.55, 1);
+      kick(frac * (N - 1), speed, Math.sign(dv) || 1);
+    }
+  }
+
+  track.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    track.focus({preventScroll: true});
+    dragging = true;
+    pointerId = e.pointerId;
+    try { track.setPointerCapture(pointerId); } catch (_) {}
+    prevVal = value;
+    moveTo(e.clientX, true);
+  });
+  track.addEventListener('pointermove', e => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    moveTo(e.clientX, false);
+  });
+  function endDrag(e) {
+    if (!dragging || (e && e.pointerId !== pointerId)) return;
+    dragging = false;
+    try { if (pointerId !== null && track.hasPointerCapture(pointerId)) track.releasePointerCapture(pointerId); } catch (_) {}
+    pointerId = null;
+  }
+  track.addEventListener('pointerup', endDrag);
+  track.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointerup', endDrag);
+
+  track.addEventListener('keydown', e => {
+    const old = value;
+    let next = null, step = 1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = value + step;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = value - step;
+    else if (e.key === 'PageUp') next = value + 10;
+    else if (e.key === 'PageDown') next = value - 10;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 100;
+    if (next === null) return;
+    e.preventDefault();
+    ws.classList.add('kb-focus');
+    next = clamp(next, 0, 100);
+    if (setValue(next)) {
+      kick((value / 100) * (N - 1), e.key === 'PageUp' || e.key === 'PageDown' || e.key === 'Home' || e.key === 'End' ? 0.85 : 0.55, Math.sign(value - old) || 1);
+    }
+  });
+
+  paintValue();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>调用胶囊 · Call Chip（原创变体）</title>
+<!--
+  原创变体：Call Chip（调用胶囊）
+  仅参考公开演示的交互机制：34px 高深色胶囊内放图标槽 + 名称 + 参数 + 毫秒计时；
+  运行时一层淡色进度洗墙用约 2.5s 线性铺满（计时每 50ms 跳动），完成后勾图标切入、
+  洗墙转绿并显示总耗时；点胶囊/重播立即清零重新计时。材质、文案、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --ink:#211b18;
+    --ivory:#f7efe2;
+    --brass:#c89e68;
+    --ok:#7dbb8e;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .cc{width:226px;height:36px;position:relative}
+  .chip{
+    position:relative;display:flex;align-items:center;gap:7px;width:100%;height:100%;
+    padding:0 12px;margin:0;border:0;border-radius:10px;cursor:pointer;outline:none;
+    background:
+      radial-gradient(120% 160% at 16% 0%,rgba(255,238,212,.12),transparent 50%),
+      linear-gradient(180deg,#352c26 0%,#241d18 56%,#1a1411 100%);
+    box-shadow:
+      0 12px 18px -14px rgba(44,30,20,.68),
+      0 4px 8px -6px rgba(44,30,20,.42),
+      0 0 0 1px rgba(201,160,107,.46),
+      inset 0 1px 0 rgba(255,243,224,.20),
+      inset 0 -1px 0 rgba(0,0,0,.46);
+    color:var(--ivory);font:inherit;overflow:hidden;isolation:isolate;
+    -webkit-tap-highlight-color:transparent;
+    transition:transform .16s cubic-bezier(.23,1,.32,1),box-shadow .16s ease;
+  }
+  .chip:active{transform:scale(.972);box-shadow:0 6px 10px -10px rgba(44,30,20,.62),0 0 0 1px rgba(201,160,107,.5),inset 0 1px 0 rgba(255,243,224,.16)}
+  .chip:focus-visible{box-shadow:0 0 0 2px var(--host-bg),0 0 0 4px rgba(200,158,104,.95),0 12px 18px -14px rgba(44,30,20,.6)}
+  .chip::after{
+    content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;z-index:3;
+    background:linear-gradient(106deg,transparent 34%,rgba(255,246,230,.12) 47%,transparent 60%);
+    background-size:250% 100%;background-position:130% 0;
+    animation:glint 7.6s ease-in-out infinite;mix-blend-mode:screen;opacity:.8;
+  }
+  @keyframes glint{0%,28%{background-position:130% 0}68%,100%{background-position:-50% 0}}
+  .chip__fill{
+    position:absolute;left:0;top:0;width:100%;height:100%;z-index:0;pointer-events:none;
+    background:rgba(247,239,226,.11);
+    transform:scaleX(0);transform-origin:left center;will-change:transform;
+    transition:background-color 280ms ease;
+  }
+  .chip.is-done .chip__fill{background:rgba(125,187,142,.26)}
+  .chip__slot{position:relative;width:15px;height:15px;flex:0 0 15px;z-index:1;color:var(--brass)}
+  .chip.is-done .chip__slot{color:var(--ok)}
+  .chip__glyph{
+    position:absolute;inset:0;display:grid;place-items:center;opacity:0;
+    transform:scale(.86);transition:opacity 160ms ease,transform 180ms cubic-bezier(.23,1,.32,1);
+  }
+  .chip__glyph[data-on="in"]{opacity:1;transform:none}
+  .chip.is-running .chip__glyph[data-on="in"]{opacity:1;transform:none}
+  .chip.is-done .chip__glyph[data-on="in"]{opacity:0;transform:scale(.86)}
+  .chip.is-done .chip__glyph[data-on="done"]{opacity:1;transform:none}
+  .chip__glyph svg{display:block;width:15px;height:15px}
+  .chip__name{position:relative;z-index:1;font-size:13px;font-weight:700;letter-spacing:.01em;line-height:1}
+  .chip__arg{position:relative;z-index:1;font-size:13px;font-weight:500;letter-spacing:.01em;line-height:1;opacity:.74;flex:1 1 auto;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip__timer{
+    position:relative;z-index:1;flex:0 0 62px;text-align:right;
+    font-size:12.5px;font-weight:600;letter-spacing:.01em;line-height:1;opacity:.66;
+    font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+  }
+  .chip.is-done .chip__timer{opacity:.82}
+  .chip__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media (max-width:420px){.cc{width:214px}}
+  @media (prefers-reduced-motion:reduce){
+    .chip::after{animation:none;display:none}
+    .chip,.chip__glyph{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="cc">
+    <button type="button" class="chip is-running" id="chip" aria-label="导出任务进行中，点按重新运行">
+      <span class="chip__fill" id="fill" aria-hidden="true"></span>
+      <span class="chip__slot" aria-hidden="true">
+        <span class="chip__glyph" data-on="in">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="4"/>
+            <path d="M7.5 9.5L10 12l-2.5 2.5M12.5 15H16"/>
+          </svg>
+        </span>
+        <span class="chip__glyph" data-on="done">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5.5 13.5l4 4L18.5 7"/>
+          </svg>
+        </span>
+      </span>
+      <span class="chip__name" aria-hidden="true">export</span>
+      <span class="chip__arg" aria-hidden="true">notes.pdf</span>
+      <span class="chip__timer" id="timer" aria-hidden="true">0 ms</span>
+      <span class="chip__sr" id="sr" aria-live="polite">正在导出 notes.pdf</span>
+    </button>
+  </div>
+</div>
+<script>
+(() => {
+  const DUR = 2600;
+  const chip = document.getElementById('chip');
+  const fill = document.getElementById('fill');
+  const timer = document.getElementById('timer');
+  const sr = document.getElementById('sr');
+  let raf = 0, start = 0, lastShown = -1;
+
+  function stop() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
+  function paint(elapsed) {
+    const p = Math.max(0, Math.min(1, elapsed / DUR));
+    fill.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+    const ms = Math.min(DUR, Math.round(elapsed / 50) * 50);
+    if (ms !== lastShown) {
+      lastShown = ms;
+      timer.textContent = ms + ' ms';
+    }
+  }
+  function finish() {
+    stop();
+    paint(DUR);
+    timer.textContent = DUR + ' ms';
+    chip.classList.remove('is-running');
+    chip.classList.add('is-done');
+    chip.setAttribute('aria-label', '导出完成，耗时 2.6 秒，点按重新运行');
+    sr.textContent = 'notes.pdf 导出完成，耗时 2.6 秒';
+  }
+  function run() {
+    stop();
+    start = performance.now();
+    lastShown = -1;
+    chip.classList.remove('is-done');
+    chip.classList.add('is-running');
+    chip.setAttribute('aria-label', '导出任务进行中，点按重新运行');
+    sr.textContent = '正在导出 notes.pdf';
+    paint(0);
+    const tick = now => {
+      const elapsed = now - start;
+      paint(elapsed);
+      if (elapsed >= DUR) { finish(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }
+  chip.addEventListener('click', run);
+  run();
+})();
+</script>
+</body>
+</html>

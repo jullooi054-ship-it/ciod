@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>果冻分段 · Jelly Radio（原创变体）</title>
+<!--
+  原创变体：Jelly Radio（果冻单选）
+  仅参考公开演示的交互机制：5 枚 chip 布局宽度不变，选中放大 1.2、相邻缩到 0.95
+  并向外让位（第一邻 p1 = 选中宽度×0.1+6，之后按 0.72 衰减），更外层缩放按
+  1-0.05/距离；切换时 X 轴弹簧果冻晃动（峰值约 1.24）、Y 轴延迟约 35ms 且更阻尼；
+  按压 skin 0.97；底色/字色 200ms 过渡。
+  结构、配色、材质、代码均为从零原创，不包含参考站源码或素材。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    background:var(--host-bg,transparent);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{
+    width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;
+    background:var(--host-bg,transparent);
+  }
+  .jelly{
+    display:inline-flex;align-items:center;gap:8px;height:48px;padding:6px 19px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .chip{
+    position:relative;flex:0 0 auto;height:36px;padding:0;border:0;background:transparent;
+    font:inherit;cursor:pointer;outline:none;
+    transform-origin:50% 50%;will-change:transform;touch-action:manipulation;
+    user-select:none;-webkit-user-select:none;
+  }
+  .chip:focus-visible .skin{outline:2px solid rgba(248,164,136,.98);outline-offset:3px;}
+  .skin{
+    position:relative;display:inline-flex;align-items:center;justify-content:center;
+    height:36px;padding:0 19px;border-radius:18px;overflow:hidden;isolation:isolate;
+    font-size:13px;font-weight:600;letter-spacing:.008em;line-height:1;white-space:nowrap;
+    color:#fff8f1;
+    background:
+      radial-gradient(120% 140% at 22% 0%,rgba(255,214,196,.15),transparent 46%),
+      linear-gradient(180deg,#3a2b33 0%,#2b2026 52%,#1e151a 100%);
+    box-shadow:
+      0 7px 12px -8px rgba(43,32,38,.55),
+      0 2px 4px -3px rgba(43,32,38,.36),
+      inset 0 1px 0 rgba(255,255,255,.16),
+      inset 0 -1px 0 rgba(0,0,0,.30),
+      0 0 0 1px rgba(28,19,24,.42);
+    transform:scale(1);
+    transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .2s ease,
+      color .2s ease,box-shadow .2s ease;
+    will-change:transform;
+  }
+  .chip[data-on="true"] .skin{
+    color:#2b2026;
+    background:
+      radial-gradient(120% 140% at 22% 0%,rgba(255,255,255,.92),transparent 52%),
+      linear-gradient(180deg,#fff6ea 0%,#fbe4d2 56%,#f4cfb7 100%);
+    box-shadow:
+      0 9px 16px -8px rgba(111,73,50,.48),
+      0 3px 6px -3px rgba(111,73,50,.30),
+      inset 0 1px 0 rgba(255,255,255,.95),
+      inset 0 -1px 0 rgba(169,109,78,.24),
+      0 0 0 1px rgba(255,255,255,.72);
+  }
+  .chip.pressing .skin{transform:scale(.97);}
+  .skin .label{position:relative;z-index:1;display:block;}
+  .skin::before{
+    content:"";position:absolute;left:8%;top:-40%;width:55%;height:120%;
+    background:radial-gradient(ellipse at center,rgba(255,255,255,.62),transparent 68%);
+    opacity:0;pointer-events:none;z-index:0;
+  }
+  .chip[data-on="true"] .skin::before{
+    opacity:.6;animation:jellyGloss 4.8s ease-in-out infinite alternate;
+  }
+  @keyframes jellyGloss{from{opacity:.42}to{opacity:.78}}
+
+  @media (max-width:480px){
+    .stage{padding:16px;}
+    .jelly{gap:6px;padding:6px 12px;}
+    .skin{padding:0 13px;font-size:12.5px;}
+  }
+  @media (max-width:350px){
+    .skin{padding:0 10px;font-size:12px;}
+    .jelly{gap:5px;padding:6px 10px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .chip[data-on="true"] .skin::before{animation:none}
+    .skin{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="jelly" role="radiogroup" aria-label="Intensity">
+    <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-i="0"><span class="skin"><span class="label">Off</span></span></button>
+    <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-i="1"><span class="skin"><span class="label">Low</span></span></button>
+    <button type="button" class="chip" role="radio" aria-checked="true" tabindex="0" data-i="2"><span class="skin"><span class="label">Medium</span></span></button>
+    <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-i="3"><span class="skin"><span class="label">High</span></span></button>
+    <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-i="4"><span class="skin"><span class="label">Max</span></span></button>
+  </div>
+</div>
+<script>
+(() => {
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const chips = Array.from(document.querySelectorAll('.chip'));
+  const N = chips.length;
+  const WN = 32, ZX = 0.5, ZY = 0.7;
+  const K = WN * WN;
+  const CX = 2 * ZX * WN;
+  const CY = 2 * ZY * WN;
+  const Y_DELAY = 35; // ms lag of vertical jelly
+  const SWELL = 0.2, SHRINK = 0.05, BARGE = 6, DECAY = 0.72;
+
+  let active = 2;
+  let raf = 0;
+  let lastT = 0;
+  let startedAt = 0;
+
+  // per-chip springs
+  const st = chips.map(() => ({
+    tx: { x: 0, v: 0, target: 0 },
+    sx: { x: 1, v: 0, target: 1 },
+    sy: { x: 1, v: 0, target: 1 },
+    yReadyAt: 0,
+  }));
+
+  function targets() {
+    const activeW = chips[active].offsetWidth;
+    const p1 = activeW * SWELL * 0.5 + BARGE;
+    return chips.map((_, i) => {
+      if (i === active) return { tx: 0, sx: 1 + SWELL, sy: 1 + SWELL };
+      const d = Math.abs(i - active);
+      const dir = Math.sign(i - active);
+      const tx = dir * p1 * Math.pow(DECAY, d - 1);
+      const s = 1 - SHRINK / d;
+      return { tx, sx: s, sy: s };
+    });
+  }
+
+  function applyChip(i) {
+    const s = st[i];
+    chips[i].style.transform =
+      `translate3d(${s.tx.x.toFixed(3)}px,0,0) scale(${s.sx.x.toFixed(4)},${s.sy.x.toFixed(4)})`;
+  }
+
+  function syncAria() {
+    chips.forEach((c, i) => {
+      const on = i === active;
+      c.dataset.on = on ? 'true' : 'false';
+      c.setAttribute('aria-checked', on ? 'true' : 'false');
+      c.tabIndex = on ? 0 : -1;
+    });
+  }
+
+  function setInstant() {
+    const tg = targets();
+    chips.forEach((_, i) => {
+      const s = st[i];
+      s.tx.x = s.tx.target = tg[i].tx; s.tx.v = 0;
+      s.sx.x = s.sx.target = tg[i].sx; s.sx.v = 0;
+      s.sy.x = s.sy.target = tg[i].sy; s.sy.v = 0;
+      applyChip(i);
+    });
+  }
+
+  function select(next) {
+    if (next < 0 || next >= N || next === active) return;
+    active = next;
+    syncAria();
+    const tg = targets();
+    const now = performance.now();
+    chips.forEach((_, i) => {
+      const s = st[i];
+      s.tx.target = tg[i].tx;
+      s.sx.target = tg[i].sx;
+      s.sy.target = tg[i].sy;
+      const shrinkingY = tg[i].sy < s.sy.x - 0.004;
+      s.yReadyAt = now + Y_DELAY + (shrinkingY ? 20 : 0);
+    });
+    if (REDUCED) {
+      setInstant();
+      return;
+    }
+    if (!raf) { lastT = 0; startedAt = performance.now(); raf = requestAnimationFrame(frame); }
+  }
+
+  function stepSpring(sp, target, c, h) {
+    const a = K * (target - sp.x) - c * sp.v;
+    sp.v += a * h;
+    sp.x += sp.v * h;
+  }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min(0.033, lastT ? (now - lastT) / 1000 : 0.016);
+    lastT = now;
+    let moving = false;
+    const sub = Math.max(1, Math.ceil(dt / 0.004));
+    const h = dt / sub;
+
+    chips.forEach((_, i) => {
+      const s = st[i];
+      for (let k = 0; k < sub; k++) {
+        stepSpring(s.tx, s.tx.target, CX, h);
+        stepSpring(s.sx, s.sx.target, CX, h);
+        if (now >= s.yReadyAt) stepSpring(s.sy, s.sy.target, CY, h);
+      }
+      const close = (sp) => Math.abs(sp.target - sp.x) < 0.0012 && Math.abs(sp.v) < 0.02;
+      // snap any spring that has converged; hold the rest
+      for (const key of ['tx', 'sx', 'sy']) {
+        const sp = s[key];
+        if (key === 'sy' && now < s.yReadyAt) { moving = true; continue; }
+        if (close(sp)) { sp.x = sp.target; sp.v = 0; }
+        else moving = true;
+      }
+      applyChip(i);
+    });
+
+    if (moving && (now - startedAt) < 1400) {
+      raf = requestAnimationFrame(frame);
+    } else {
+      // ensure exact final values, no leftover sub-pixel drift
+      chips.forEach((_, i) => {
+        const s = st[i];
+        s.tx.x = s.tx.target; s.tx.v = 0;
+        s.sx.x = s.sx.target; s.sx.v = 0;
+        s.sy.x = s.sy.target; s.sy.v = 0;
+        applyChip(i);
+      });
+      lastT = 0;
+    }
+  }
+
+  chips.forEach((chip, i) => {
+    chip.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      chip.classList.add('pressing');
+    });
+    const up = () => chip.classList.remove('pressing');
+    chip.addEventListener('pointerup', up);
+    chip.addEventListener('pointercancel', up);
+    chip.addEventListener('pointerleave', up);
+    chip.addEventListener('click', (e) => {
+      select(i);
+      if (e.detail > 0) return;
+    });
+    chip.addEventListener('keydown', (e) => {
+      let next = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = Math.min(N - 1, i + 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = Math.max(0, i - 1);
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = N - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        select(next);
+        chips[next].focus({ preventScroll: true });
+      }
+    });
+    chip.addEventListener('contextmenu', e => e.preventDefault());
+  });
+
+  syncAria();
+  setInstant();
+})();
+</script>
+</body>
+</html>

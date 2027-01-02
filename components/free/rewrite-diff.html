@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>校样批注卡 · Rewrite Diff（原创结构变体）</title>
+<!--
+  原创变体：校样批注卡（Rewrite Diff）
+  只参考公开演示的交互机制：逐词审阅改写、采纳/退回/撤销、分页循环、键盘切换、审完收起操作栏。
+  结构改为左侧竖向校次轨 + 右侧主列 + 底部通栏三段操作；文案、图形、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.12);
+    --copper:#c08b55;
+    --copper-soft:rgba(192,139,85,.14);
+    --add:#8fd8ae;
+    --del:#e58f86;
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .rd{
+    position:relative;width:min(340px,calc(100vw - 32px));
+    display:grid;grid-template-columns:34px minmax(0,1fr);gap:6px;
+    padding:6px;border-radius:14px;background:var(--surface);
+    border:1px solid var(--line);color:var(--ink);
+    box-shadow:0 10px 24px -18px rgba(0,0,0,.7);
+    font-size:15.5px;line-height:1.5;letter-spacing:-.01em;
+  }
+  /* 左校次轨 */
+  .rd__rail{
+    display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+    padding:7px 0 6px;border-radius:9px;background:var(--inset);
+    border:1px solid rgba(243,232,218,.06);
+  }
+  .rd__nav{
+    width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:7px;
+    background:transparent;color:var(--muted);cursor:pointer;padding:0;
+    transition:background .16s ease,color .16s ease,transform .14s ease;
+  }
+  .rd__nav:hover:not(:disabled){background:rgba(243,232,218,.08);color:var(--ink)}
+  .rd__nav:active:not(:disabled){transform:scale(.92)}
+  .rd__nav:disabled{opacity:.28;cursor:default}
+  .rd__nav:focus-visible{outline:1.5px solid rgba(192,139,85,.8);outline-offset:1px}
+  .rd__track{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;padding:4px 0}
+  .rd__track::before{content:"";position:absolute;top:11px;bottom:11px;left:50%;width:1px;background:rgba(243,232,218,.14);transform:translateX(-50%)}
+  .rd__dot{
+    position:relative;z-index:1;width:18px;height:18px;border-radius:50%;
+    display:grid;place-items:center;font-size:9.5px;font-weight:700;line-height:1;
+    font-variant-numeric:tabular-nums;background:var(--surface-2);color:var(--muted);
+    border:1px solid rgba(243,232,218,.16);transition:background .2s ease,color .2s ease,border-color .2s ease,transform .2s ease;
+  }
+  .rd__dot.is-active{background:var(--copper);color:#1c1511;border-color:var(--copper);transform:scale(1.08)}
+  .rd__dot.is-accepted{background:rgba(143,216,174,.18);color:var(--add);border-color:rgba(143,216,174,.42)}
+  .rd__dot.is-rejected{background:rgba(229,143,134,.18);color:var(--del);border-color:rgba(229,143,134,.42)}
+  .rd__dot.is-accepted.is-active,.rd__dot.is-rejected.is-active{transform:scale(1.08)}
+  .rd__railfoot{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px dashed rgba(243,232,218,.2);color:var(--muted);font-size:9px;font-weight:700}
+
+  /* 右主列 */
+  .rd__main{min-width:0;display:flex;flex-direction:column;gap:6px}
+  .rd__head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:2px 4px 0 6px}
+  .rd__title{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:650;letter-spacing:-.01em;min-width:0}
+  .rd__title svg{flex:none;color:var(--copper)}
+  .rd__title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rd__meta{font-size:11px;font-weight:550;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .rd__headbtn{
+    height:26px;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:8px;
+    border:1px solid rgba(243,232,218,.14);background:var(--surface-2);color:var(--ink);
+    font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;
+  }
+  .rd__headbtn:hover{background:#322821}
+  .rd__headbtn:active{transform:scale(.96)}
+  .rd__headbtn:focus-visible{outline:1.5px solid var(--copper);outline-offset:1px}
+  .rd__headbtn[hidden]{display:none}
+
+  .rd__text{
+    min-height:96px;padding:13px 13px 14px;border-radius:10px;background:var(--inset);
+    border:1px solid rgba(243,232,218,.07);line-height:1.95;letter-spacing:-.012em;
+    white-space:normal;overflow-wrap:anywhere;
+  }
+  .rd-word{display:inline-block;white-space:pre-wrap;vertical-align:baseline}
+  .rd-sp{display:inline;white-space:pre-wrap}
+  .rd__change{
+    position:relative;display:inline-flex;align-items:baseline;gap:3px;flex-wrap:nowrap;
+    margin:0;padding:1px 2px 2px;border:0;border-radius:5px;background:transparent;
+    font:inherit;letter-spacing:inherit;line-height:1.55;color:inherit;cursor:pointer;
+    vertical-align:baseline;text-align:left;opacity:.84;
+    transition:opacity .14s ease,background .14s ease,box-shadow .14s ease,transform .14s ease;
+  }
+  .rd__change:hover{opacity:1}
+  .rd__change:active{transform:scale(.98)}
+  .rd__change:focus-visible{outline:1.5px solid rgba(243,232,218,.45);outline-offset:1px}
+  .rd__change[aria-pressed="true"]{
+    opacity:1;background:var(--copper-soft);
+    box-shadow:inset 2px 0 0 var(--copper),0 2px 0 -1px var(--copper);
+  }
+  .rd__removed{
+    color:var(--del);background:rgba(229,143,134,.15);padding:1px 3px;border-radius:4px;
+    text-decoration:line-through;text-decoration-color:rgba(229,143,134,.7);
+  }
+  .rd__inserted{color:var(--add);background:rgba(143,216,174,.14);padding:1px 3px;border-radius:4px}
+  .rd__chosen{display:inline;white-space:pre-wrap}
+  .rd__sep{color:var(--muted);font-size:.8em;margin:0 1px}
+
+  /* 底部通栏操作条 */
+  .rd__clip{display:grid;grid-template-rows:1fr;transition:grid-template-rows 260ms cubic-bezier(.22,1,.3,1),opacity 143ms ease}
+  .rd__clip.is-complete{grid-template-rows:0fr;opacity:0}
+  .rd__clipin{min-height:0;overflow:hidden}
+  .rd__actions{display:grid;grid-template-columns:.88fr 1fr 1.14fr;gap:5px;padding-top:1px}
+  .rd__btn{
+    height:42px;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+    border-radius:9px;border:1px solid transparent;font:inherit;font-size:12.5px;font-weight:600;
+    letter-spacing:-.01em;cursor:pointer;white-space:nowrap;position:relative;
+    transition:transform .15s cubic-bezier(.2,1,.3,1),filter .14s ease,background .16s ease,opacity .16s ease;
+  }
+  .rd__btn svg{flex:none}
+  .rd__btn:active:not(:disabled){transform:scale(.965)}
+  .rd__btn:focus-visible{outline:1.5px solid var(--copper);outline-offset:2px}
+  .rd__btn:disabled{opacity:.38;cursor:default}
+  .rd__btn--undo{
+    background:var(--surface-2);border-color:rgba(243,232,218,.1);color:var(--muted);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 1px 2px rgba(0,0,0,.25);
+  }
+  .rd__btn--undo:hover:not(:disabled){color:var(--ink);background:#322821}
+  .rd__btn--reject{
+    background:var(--surface-2);border-color:rgba(243,232,218,.16);color:var(--ink);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 4px -2px rgba(0,0,0,.4);
+  }
+  .rd__btn--reject:hover{background:#342a23;border-color:rgba(229,143,134,.42);color:#ffd8d3}
+  .rd__btn--accept{
+    background:var(--copper);border-color:rgba(243,232,218,.18);color:#1c1511;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 3px 7px -4px rgba(0,0,0,.55);
+  }
+  .rd__btn--accept:hover{filter:brightness(1.07)}
+  @media (max-width:360px){
+    .rd{width:calc(100vw - 24px);font-size:14.5px}
+    .rd__text{padding:12px 11px;line-height:1.9}
+    .rd__btn{height:40px;font-size:12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .rd__clip,.rd__btn,.rd__change,.rd__dot,.rd__nav{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="rd" id="rd" role="group" aria-label="校样建议">
+    <aside class="rd__rail" aria-label="校次进度">
+      <button class="rd__nav" id="rdPrev" type="button" aria-label="上一处改动">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5 6 4l3.5 3.5"/></svg>
+      </button>
+      <div class="rd__track" id="rdTrack"></div>
+      <button class="rd__nav" id="rdNext" type="button" aria-label="下一处改动">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+      </button>
+    </aside>
+    <div class="rd__main">
+      <header class="rd__head">
+        <div class="rd__title" id="rdTitle" role="status" aria-live="polite"></div>
+        <span class="rd__meta" id="rdMeta"></span>
+        <button class="rd__headbtn" id="rdHeadUndo" type="button" hidden>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h6a3 3 0 0 1 0 6H6"/><path d="M5.8 4.2 3.3 6.5l2.5 2.3"/></svg>
+          撤销
+        </button>
+      </header>
+      <div class="rd__text" id="rdText" aria-label="改写对照文本"></div>
+      <div class="rd__clip" id="rdClip">
+        <div class="rd__clipin">
+          <div class="rd__actions">
+            <button class="rd__btn rd__btn--undo" id="rdUndo" type="button" disabled>
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h6a3 3 0 0 1 0 6H6"/><path d="M5.8 4.2 3.3 6.5l2.5 2.3"/></svg>
+              撤销
+            </button>
+            <button class="rd__btn rd__btn--reject" id="rdReject" type="button">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+              退回
+            </button>
+            <button class="rd__btn rd__btn--accept" id="rdAccept" type="button">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.2 8.4 3.1 3.1 6.5-6.9"/></svg>
+              采纳
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const ORIGINAL = 'Meet the editor on Friday to review the final copy.';
+  const SUGGESTION = 'Meet the editor on Thursday to approve the final copy.';
+  const tokens = s => s.match(/\s+|[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*|[^\sA-Za-z0-9]/g) || [];
+
+  function compare(aStr, bStr) {
+    const a = tokens(aStr), b = tokens(bStr);
+    const parts = []; let count = 0;
+    const push = (before, after) => {
+      const changed = before !== after;
+      const last = parts[parts.length - 1];
+      if (last && (changed ? last.id >= 0 : last.id < 0)) {
+        last.before += before; last.after += after;
+      } else if (changed && last && parts.length > 1 && !last.before.trim()) {
+        const prev = parts[parts.length - 2];
+        prev.before += last.before + before;
+        prev.after += last.before + after;
+        parts.pop();
+        parts.push({ before, after, id: count++ });
+      } else {
+        parts.push({ before, after, id: changed ? count++ : -1 });
+      }
+    };
+    let i = 0, j = 0, m = a.length, n = b.length;
+    while (i < m && j < n && a[i] === b[j]) { i++; j++; }
+    if (i) push(a.slice(0, i).join(''), b.slice(0, j).join(''));
+    while (m > i && n > j && a[m - 1] === b[n - 1]) { m--; n--; }
+    const cols = n - j + 1, rows = m - i + 1;
+    if (rows * cols > 1000000 || i === m || j === n) {
+      if (i < m || j < n) push(a.slice(i, m).join(''), b.slice(j, n).join(''));
+    } else {
+      const lens = new Uint32Array(rows * cols);
+      const at = (x, y) => (m - x) * cols + n - y;
+      for (let x = m - 1; x >= i; x--) for (let y = n - 1; y >= j; y--)
+        lens[at(x, y)] = a[x] === b[y] ? 1 + lens[at(x + 1, y + 1)] : Math.max(lens[at(x + 1, y)], lens[at(x, y + 1)]);
+      while (i < m || j < n) {
+        if (i < m && j < n && a[i] === b[j]) { push(a[i++], b[j++]); }
+        else if (j === n || (i < m && lens[at(i + 1, j)] >= lens[at(i, j + 1)])) push(a[i++], '');
+        else push('', b[j++]);
+      }
+    }
+    if (m < a.length) push(a.slice(m).join(''), b.slice(n).join(''));
+    let cid = 0;
+    parts.forEach(p => { if (p.id >= 0) p.id = cid++; });
+    return { parts, count: cid };
+  }
+
+  const { parts, count } = compare(ORIGINAL, SUGGESTION);
+  const root = document.getElementById('rd');
+  const textEl = document.getElementById('rdText');
+  const titleEl = document.getElementById('rdTitle');
+  const metaEl = document.getElementById('rdMeta');
+  const trackEl = document.getElementById('rdTrack');
+  const clipEl = document.getElementById('rdClip');
+  const undoBtn = document.getElementById('rdUndo');
+  const acceptBtn = document.getElementById('rdAccept');
+  const rejectBtn = document.getElementById('rdReject');
+  const prevBtn = document.getElementById('rdPrev');
+  const nextBtn = document.getElementById('rdNext');
+  const headUndo = document.getElementById('rdHeadUndo');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  let review = { parts, history: [], active: 0 };
+
+  const pending = () => {
+    const decided = new Map(review.history.map(e => [e.id, e.accept]));
+    return Array.from({length: count}, (_, i) => i).filter(i => !decided.has(i));
+  };
+  const decisions = () => new Map(review.history.map(e => [e.id, e.accept]));
+
+  function icon(path) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '15'); svg.setAttribute('height', '15'); svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '1.6');
+    svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+    const p = document.createElementNS(ns, 'path'); p.setAttribute('d', path); svg.appendChild(p);
+    return svg;
+  }
+
+  function renderRail(pend) {
+    const dec = decisions();
+    const idx = pend.indexOf(review.active);
+    trackEl.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'rd__dot';
+      dot.textContent = i + 1;
+      if (dec.has(i)) dot.classList.add(dec.get(i) ? 'is-accepted' : 'is-rejected');
+      if (i === review.active) dot.classList.add('is-active');
+      dot.setAttribute('aria-label', `第 ${i + 1} 处改动${dec.has(i) ? (dec.get(i) ? '，已采纳' : '，已退回') : ''}`);
+      trackEl.appendChild(dot);
+    }
+    const foot = document.createElement('span');
+    foot.className = 'rd__railfoot';
+    foot.textContent = count - pend.length || '✓';
+    trackEl.appendChild(foot);
+    prevBtn.disabled = pend.length < 2;
+    nextBtn.disabled = pend.length < 2;
+  }
+
+  function renderText(pend, animateNew) {
+    const dec = decisions();
+    const oldRects = new Map();
+    textEl.querySelectorAll('[data-key]').forEach(el => oldRects.set(el.dataset.key, el.getBoundingClientRect()));
+    const frag = document.createDocumentFragment();
+    let wi = 0;
+    parts.forEach((part, pi) => {
+      if (part.id === -1) {
+        const words = part.before.split(/(\s+)/);
+        words.forEach(w => {
+          if (!w) return;
+          if (!w.trim()) { const sp = document.createElement('span'); sp.className = 'rd-sp'; sp.textContent = w; frag.appendChild(sp); return; }
+          const sp = document.createElement('span'); sp.className = 'rd-word'; sp.textContent = w;
+          sp.dataset.key = 'w' + (wi++); frag.appendChild(sp);
+        });
+        return;
+      }
+      const chosen = dec.get(part.id);
+      if (chosen !== undefined) {
+        const val = chosen ? part.after : part.before;
+        const sp = document.createElement('span'); sp.className = 'rd-word rd__chosen'; sp.textContent = val;
+        sp.dataset.key = 'chosen-' + part.id; sp.dataset.chosen = String(part.id);
+        frag.appendChild(sp);
+        return;
+      }
+      const del = part.before.trim(), ins = part.after.trim();
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'rd__change';
+      btn.dataset.edit = part.id;
+      btn.dataset.key = 'edit-' + part.id;
+      btn.setAttribute('aria-pressed', String(part.id === review.active));
+      btn.setAttribute('aria-label', del && ins ? `把 ${del} 改成 ${ins}` : del ? `删除 ${del}` : `插入 ${ins}`);
+      if (del) { const s = document.createElement('span'); s.className = 'rd__removed'; s.textContent = del; btn.appendChild(s); }
+      if (del && ins) { const sep = document.createElement('span'); sep.className = 'rd__sep'; sep.textContent = '→'; btn.appendChild(sep); }
+      if (ins) { const s = document.createElement('span'); s.className = 'rd__inserted'; s.textContent = ins; btn.appendChild(s); }
+      btn.addEventListener('click', () => move(part.id));
+      btn.addEventListener('focus', () => move(part.id));
+      frag.appendChild(btn);
+    });
+    textEl.replaceChildren(frag);
+
+    if (animateNew && !reduce.matches) {
+      textEl.querySelectorAll('[data-key]').forEach(el => {
+        const key = el.dataset.key;
+        const prev = oldRects.get(key);
+        if (!prev) return;
+        const now = el.getBoundingClientRect();
+        const dx = prev.left - now.left, dy = prev.top - now.top;
+        if (Math.abs(dx) > .4 || Math.abs(dy) > .4) {
+          el.animate([
+            { transform: `translate(${dx}px, ${dy}px)` },
+            { transform: 'translate(0px, 0px)' }
+          ], { duration: 260, easing: 'cubic-bezier(.22,1.08,.3,1)' });
+        }
+      });
+    }
+  }
+
+  function animateChosen(partId, accepted) {
+    if (reduce.matches) return;
+    const btn = textEl.querySelector(`[data-chosen="${partId}"]`);
+    if (!btn) return;
+    btn.animate([
+      { opacity: .3, transform: `translateY(${accepted ? 3 : -3}px)`, filter: 'blur(3px)' },
+      { opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' }
+    ], { duration: 260, easing: 'cubic-bezier(.22,1.08,.3,1)' });
+  }
+
+  function render(focusTarget) {
+    const pend = pending();
+    const complete = pend.length === 0;
+    const index = pend.indexOf(review.active);
+    const dec = decisions();
+
+    // header
+    titleEl.replaceChildren();
+    titleEl.appendChild(icon(complete ? 'm3.2 8.4 3.1 3.1 6.5-6.9' : 'M3 13.2c2.7-.4 4.8-1.3 6.4-3 2.2-2.3 2.9-5.4 3.6-7.2-2.2.5-5.3 1.1-7.6 3.3-1.7 1.6-2.3 3.8-2.4 6.9ZM4.3 11.7c1.6-2.3 4-4.2 7-5.4'));
+    const span = document.createElement('span');
+    span.textContent = complete ? (count ? '审阅完成' : '无需修改') : '校样建议';
+    titleEl.appendChild(span);
+
+    const acceptedN = review.history.filter(e => e.accept).length;
+    const rejectedN = review.history.length - acceptedN;
+    metaEl.textContent = complete ? `${count} 处已审 · 采纳 ${acceptedN} · 退回 ${rejectedN}` : `${index + 1} / ${pend.length}`;
+    metaEl.hidden = complete;
+    headUndo.hidden = !complete || count === 0;
+
+    clipEl.classList.toggle('is-complete', complete);
+    clipEl.inert = complete;
+    clipEl.setAttribute('aria-hidden', String(complete));
+    undoBtn.disabled = !review.history.length;
+    acceptBtn.disabled = complete; rejectBtn.disabled = complete;
+
+    renderRail(pend);
+    renderText(pend, true);
+
+    if (focusTarget === 'accept' && !complete) requestAnimationFrame(() => acceptBtn.focus({preventScroll: true}));
+    if (focusTarget === 'undo') requestAnimationFrame(() => (complete ? headUndo : undoBtn).focus({preventScroll: true}));
+  }
+
+  function move(id) {
+    if (id === review.active) return;
+    const pend = pending();
+    if (!pend.includes(id)) return;
+    review.active = id;
+    render();
+  }
+  function step(dir) {
+    const pend = pending();
+    if (pend.length < 2) return;
+    const i = pend.indexOf(review.active);
+    review.active = pend[(i + dir + pend.length) % pend.length];
+    render();
+  }
+  function commit(history, active, acceptedId) {
+    const before = review;
+    review = { parts, history, active };
+    if (acceptedId !== undefined) { render(); animateChosen(acceptedId, history[history.length - 1].accept); }
+    else render();
+  }
+  function decide(accept) {
+    const pend = pending();
+    if (!pend.length) return;
+    const id = review.active;
+    const i = pend.indexOf(id);
+    const nextActive = pend[(i + 1) % pend.length] ?? id;
+    const nextHist = [...review.history, { id, accept }];
+    const complete = nextHist.length === count;
+    const before = review;
+    review = { parts, history: nextHist, active: nextActive };
+    render(complete || nextHist.length === 0 ? 'undo' : 'accept');
+    animateChosen(id, accept);
+  }
+  function revert() {
+    if (!review.history.length) return;
+    const last = review.history[review.history.length - 1];
+    review = { parts, history: review.history.slice(0, -1), active: last.id };
+    render('accept');
+  }
+
+  acceptBtn.addEventListener('click', () => decide(true));
+  rejectBtn.addEventListener('click', () => decide(false));
+  undoBtn.addEventListener('click', revert);
+  headUndo.addEventListener('click', revert);
+  prevBtn.addEventListener('click', () => step(-1));
+  nextBtn.addEventListener('click', () => step(1));
+  root.addEventListener('keydown', e => {
+    if (!pending().length || pending().length < 2) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

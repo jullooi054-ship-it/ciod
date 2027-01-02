@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>回复补全 · Ghost Complete（原创扁平变体）</title>
+<!--
+  原创变体：内联补全回复框（Ghost Complete）
+  只参考公开演示的交互机制：正文后面跟灰色幽灵建议；Tab 或点「采纳」整句接受，
+  右方向键或点「逐词」一次接受一个词（含前导空格），Esc/× 放弃建议，可撤销补全；
+  输入后建议延迟 240ms 计算、190ms 淡入；发送后 750ms 变「已发送」，约 1.8s 复位回初始草稿。
+  文案、配色、图标与代码从零原创，暖纸面扁平轻薄处理。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --paper:#e4d5be;
+    --field:#fbf6ee;
+    --ink:#2a211b;
+    --muted:#8b7a68;
+    --ghost:#a59480;
+    --line:#d6c7b1;
+    --copper:#b07a45;
+    --sage:#6f9f7e;
+  }
+  body{
+    background:var(--host-bg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .gc{
+    position:relative;width:414px;max-width:calc(100vw - 24px);height:222px;padding:8px 10px 10px;
+    display:flex;flex-direction:column;gap:6px;overflow:hidden;isolation:isolate;
+    background:var(--paper);border:1px solid var(--line);border-radius:20px;
+    box-shadow:0 16px 30px -26px rgba(60,42,24,.4);
+    color:var(--ink);
+  }
+  .gc::after{
+    content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;z-index:5;
+    background:linear-gradient(108deg,transparent 42%,rgba(255,255,255,.28) 50%,transparent 58%);
+    background-size:250% 100%;background-position:130% 0;
+    animation:gcSheen 9.4s ease-in-out infinite;
+  }
+  @keyframes gcSheen{0%,30%{background-position:130% 0}70%,100%{background-position:-55% 0}}
+  .gc__head{flex:0 0 36px;height:36px;padding:0 2px;display:flex;align-items:center;gap:8px}
+  .gc__back{flex:0 0 16px;width:16px;height:16px;color:#9a8a78;display:grid;place-items:center}
+  .gc__back svg{display:block;width:15px;height:15px}
+  .gc__title{flex:1 1 auto;font-size:13.5px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+  .gc__assist{
+    flex:0 0 auto;height:26px;padding:0 9px;border-radius:8px;
+    border:1px solid rgba(176,122,69,.26);background:rgba(176,122,69,.09);color:#96602f;
+    font:600 12px/1 inherit;display:inline-flex;align-items:center;gap:5px;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    transition:background-color .15s ease,color .15s ease,border-color .15s ease,transform .12s ease,opacity .15s ease;
+  }
+  .gc__assist svg{display:block;width:12px;height:12px}
+  .gc__assist:hover{background:rgba(176,122,69,.15)}
+  .gc__assist:active{transform:scale(.96)}
+  .gc__assist:focus-visible{outline:2px solid var(--copper);outline-offset:1px}
+  .gc__assist[aria-pressed="false"]{color:#8b7a68;background:transparent;border-color:rgba(60,45,30,.14)}
+  .gc__assist:disabled{opacity:.45;cursor:default}
+  .gc__editor{
+    flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
+    background:var(--field);border:1px solid #e2d5c1;border-radius:14px;padding:12px 12px 8px;
+  }
+  .gc__field{position:relative;flex:1 1 auto;min-height:0;overflow:hidden}
+  .gc__mirror,.gc__input{
+    position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;
+    font-family:inherit;font-size:15px;font-weight:400;line-height:22.5px;letter-spacing:.005em;
+    white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;text-align:left;
+  }
+  .gc__mirror{pointer-events:none;color:var(--ink);overflow:hidden;z-index:1}
+  .gc__ghost{color:var(--ghost);opacity:0;transition:opacity .19s ease}
+  .gc__ghost.is-on{opacity:1}
+  .gc__input{
+    z-index:2;resize:none;outline:none;background:transparent;color:transparent;
+    caret-color:var(--ink);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .gc__input::-webkit-scrollbar{display:none}
+  .gc__input::selection{background:rgba(176,122,69,.22)}
+  .gc__tools{flex:0 0 34px;height:34px;margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .gc__actions{display:flex;align-items:center;gap:5px;min-width:0}
+  .gc__act{
+    height:30px;padding:0 8px;border-radius:8px;border:1px solid rgba(60,45,30,.11);
+    background:rgba(60,45,30,.045);color:#6a5949;font:500 12px/1 inherit;
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    transition:background-color .15s ease,transform .12s ease,opacity .15s ease;
+  }
+  .gc__act:hover{background:rgba(60,45,30,.085)}
+  .gc__act:active{transform:scale(.96)}
+  .gc__act:focus-visible{outline:2px solid var(--copper);outline-offset:1px}
+  .gc__act:disabled{opacity:.38;cursor:default;transform:none;background:rgba(60,45,30,.035)}
+  .gc__act kbd{
+    font:600 10.5px/1 inherit;padding:2px 4px;border-radius:4px;background:rgba(60,45,30,.085);color:#5d4c3b;
+  }
+  .gc__act .arr{font-size:13px;line-height:1;color:#7a6958}
+  .gc__act--x{width:28px;padding:0;font-size:16px;line-height:1;color:#7a6958}
+  .gc__act--undo{color:#8f5a2c;border-color:rgba(176,122,69,.24);background:rgba(176,122,69,.07)}
+  .gc__act--undo:hover{background:rgba(176,122,69,.13)}
+  .gc__act--undo svg{display:block;width:12px;height:12px}
+  .gc__act[hidden]{display:none}
+  .gc__send{
+    flex:0 0 auto;height:34px;padding:0 14px;border-radius:10px;border:1px solid transparent;
+    background:#2a211b;color:#f8f1e6;font:600 13px/1 inherit;
+    display:inline-flex;align-items:center;gap:6px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+    transition:background-color .16s ease,transform .14s cubic-bezier(.22,1,.36,1),opacity .2s ease;
+  }
+  .gc__send svg{display:block;width:14px;height:14px}
+  .gc__send:hover{background:#3a2e25}
+  .gc__send:active{transform:scale(.96)}
+  .gc__send:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+  .gc__send.is-sending{opacity:.55;pointer-events:none}
+  .gc__send.is-sent{background:var(--sage);pointer-events:none}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (max-width:400px){
+    .gc{padding:7px 8px 8px}
+    .gc__mirror,.gc__input{font-size:14px;line-height:21px}
+    .gc__act{padding:0 7px;font-size:11.5px}
+    .gc__act kbd{font-size:10px;padding:2px 3px}
+    .gc__send{padding:0 12px;font-size:12.5px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .gc::after{animation:none}
+    .gc__ghost,.gc__act,.gc__assist,.gc__send{transition-duration:.01s}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="gc" id="gc">
+    <div class="gc__head">
+      <span class="gc__back" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 12H6M11 7l-5 5 5 5"/>
+        </svg>
+      </span>
+      <span class="gc__title">回复 诺亚</span>
+      <button type="button" class="gc__assist" id="assist" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3.6l1.9 4.9 4.9 1.9-4.9 1.9L12 17.2l-1.9-4.9-4.9-1.9 4.9-1.9L12 3.6z"/>
+          <path d="M18.4 15.2v3.2M16.8 16.8h3.2" stroke-linecap="round" stroke-width="1.6"/>
+        </svg>
+        <span>辅助</span>
+      </button>
+    </div>
+    <div class="gc__editor">
+      <div class="gc__field">
+        <div class="gc__mirror" id="mirror" aria-hidden="true"><span id="typed"></span><span class="gc__ghost" id="ghost"></span></div>
+        <textarea class="gc__input" id="input" spellcheck="false" autocomplete="off" autocapitalize="sentences" aria-label="回复内容"></textarea>
+      </div>
+      <div class="gc__tools">
+        <div class="gc__actions">
+          <button type="button" class="gc__act" id="accept" aria-label="整句采纳（Tab）"><kbd>Tab</kbd><span>采纳</span></button>
+          <button type="button" class="gc__act" id="word" aria-label="逐词采纳（右方向键）"><span class="arr">→</span><span>逐词</span></button>
+          <button type="button" class="gc__act gc__act--x" id="dismiss" aria-label="放弃建议（Esc）">×</button>
+          <button type="button" class="gc__act gc__act--undo" id="undo" aria-label="撤销补全" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.5L4 10l4.5 4.5"/><path d="M4 10h9.2a5.8 5.8 0 0 1 0 11.6H10"/></svg>
+            <span>撤销</span>
+          </button>
+        </div>
+        <button type="button" class="gc__send" id="send" aria-label="发送">
+          <span id="sendLabel">发送</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 3.5L10.2 14.3M21 3.5l-6.4 17.2-4.4-6.4-6.4-4.4L21 3.5z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <span class="sr" id="sr" aria-live="polite"></span>
+  </div>
+</div>
+<script>
+(() => {
+  const INITIAL = "Hi Noah,\n\nWe reviewed the new pricing page and I'll";
+  const SUGGESTION = " share the revised layout with the team tomorrow."; /* 补全后全文 = INITIAL + SUGGESTION */
+  const FULL = INITIAL + SUGGESTION;
+  const DELAY = 240, SEND_MS = 750, RESET_MS = 1800;
+
+  const root = document.getElementById('gc');
+  const input = document.getElementById('input');
+  const typedEl = document.getElementById('typed');
+  const ghostEl = document.getElementById('ghost');
+  const mirror = document.getElementById('mirror');
+  const acceptBtn = document.getElementById('accept');
+  const wordBtn = document.getElementById('word');
+  const dismissBtn = document.getElementById('dismiss');
+  const undoBtn = document.getElementById('undo');
+  const assistBtn = document.getElementById('assist');
+  const sendBtn = document.getElementById('send');
+  const sendLabel = document.getElementById('sendLabel');
+  const sr = document.getElementById('sr');
+
+  let assistOn = true;
+  let ghostOn = false;
+  let dismissed = false;
+  let undoSnapshot = null;   /* { value }：本轮补全前的草稿 */
+  let delayTimer = 0;
+  let sendTimer = 0;
+  let resetTimer = 0;
+  let phase = 'idle';        /* idle | sending | sent */
+
+  function clearDelay() { clearTimeout(delayTimer); delayTimer = 0; }
+  function calcGhost() {
+    const v = input.value;
+    if (v.length === 0 || v.length >= FULL.length) return '';
+    if (FULL.slice(0, v.length) !== v) return '';
+    return FULL.slice(v.length);
+  }
+  function ghostAvailable() {
+    return assistOn && ghostOn && !dismissed && phase === 'idle' && calcGhost() !== '';
+  }
+  function renderMirror() {
+    typedEl.textContent = input.value;
+    const g = (assistOn && !dismissed && phase === 'idle') ? calcGhost() : '';
+    ghostEl.textContent = g;
+    ghostEl.classList.toggle('is-on', ghostOn && !!g && assistOn && !dismissed && phase === 'idle');
+  }
+  function updateUI() {
+    const ga = ghostAvailable();
+    acceptBtn.disabled = !ga;
+    wordBtn.disabled = !ga;
+    dismissBtn.disabled = !ga;
+    undoBtn.hidden = !undoSnapshot;
+    undoBtn.disabled = !undoSnapshot || phase !== 'idle';
+    assistBtn.disabled = phase !== 'idle';
+    const busy = phase !== 'idle';
+    input.readOnly = busy;
+    sendBtn.classList.toggle('is-sending', phase === 'sending');
+    sendBtn.classList.toggle('is-sent', phase === 'sent');
+  }
+  function syncScroll() {
+    mirror.scrollTop = input.scrollTop;
+    mirror.scrollLeft = 0;
+  }
+  function caretToEnd() {
+    const n = input.value.length;
+    try { input.setSelectionRange(n, n); } catch (_) {}
+  }
+  function scheduleGhost() {
+    clearDelay();
+    ghostOn = false;
+    renderMirror();
+    updateUI();
+    delayTimer = setTimeout(() => {
+      delayTimer = 0;
+      if (assistOn && !dismissed && phase === 'idle' && calcGhost() !== '') {
+        ghostOn = true;
+        renderMirror();
+        updateUI();
+        sr.textContent = '有补全建议，按 Tab 采纳整句，右方向键逐词采纳，Esc 放弃';
+      }
+    }, DELAY);
+  }
+
+  /* 初始草稿 + 延迟 240ms 淡入 190ms 的建议 */
+  input.value = INITIAL;
+  renderMirror();
+  updateUI();
+  scheduleGhost();
+
+  input.addEventListener('input', () => {
+    if (phase !== 'idle') return;
+    dismissed = false;
+    undoSnapshot = null;
+    syncScroll();
+    scheduleGhost();
+  });
+  input.addEventListener('scroll', syncScroll);
+
+  function acceptAll() {
+    if (!ghostAvailable()) return;
+    if (!undoSnapshot) undoSnapshot = { value: input.value };
+    const caretAtEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+    clearDelay();
+    input.value = FULL;
+    ghostOn = false;
+    renderMirror();
+    updateUI();
+    if (caretAtEnd) caretToEnd();
+    syncScroll();
+    sr.textContent = '已采纳整句补全';
+  }
+  function acceptWord() {
+    if (!ghostAvailable()) return;
+    const rest = calcGhost();
+    const m = rest.match(/^\s*\S+\s?/);
+    if (!m) return;
+    if (!undoSnapshot) undoSnapshot = { value: input.value };
+    clearDelay();
+    input.value = input.value + m[0];
+    if (calcGhost() === '') ghostOn = false;
+    renderMirror();
+    updateUI();
+    caretToEnd();
+    syncScroll();
+    sr.textContent = '已采纳一个词';
+  }
+  function dismissSuggestion() {
+    if (phase !== 'idle' || !assistOn) return;
+    clearDelay();
+    dismissed = true;
+    ghostOn = false;
+    renderMirror();
+    updateUI();
+    sr.textContent = undoSnapshot ? '已放弃剩余建议，可撤销补全' : '已忽略建议';
+  }
+  function undo() {
+    if (!undoSnapshot || phase !== 'idle') return;
+    clearDelay();
+    input.value = undoSnapshot.value;
+    undoSnapshot = null;
+    dismissed = false;
+    ghostOn = true; /* 立刻恢复建议（190ms 淡入） */
+    renderMirror();
+    updateUI();
+    caretToEnd();
+    syncScroll();
+    sr.textContent = '已撤销补全';
+  }
+
+  acceptBtn.addEventListener('click', () => { acceptAll(); input.focus(); });
+  wordBtn.addEventListener('click', () => { acceptWord(); input.focus(); });
+  dismissBtn.addEventListener('click', () => { dismissSuggestion(); input.focus(); });
+  undoBtn.addEventListener('click', () => { undo(); input.focus(); });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (ghostAvailable()) { e.preventDefault(); acceptAll(); }
+      return;
+    }
+    if (e.key === 'ArrowRight' && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
+      if (ghostAvailable()) { e.preventDefault(); acceptWord(); }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (ghostAvailable()) { e.preventDefault(); dismissSuggestion(); }
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      sendNow();
+    }
+  });
+
+  assistBtn.addEventListener('click', () => {
+    if (phase !== 'idle') return;
+    assistOn = !assistOn;
+    assistBtn.setAttribute('aria-pressed', assistOn ? 'true' : 'false');
+    clearDelay();
+    ghostOn = false;
+    dismissed = false;
+    if (assistOn) {
+      renderMirror();
+      updateUI();
+      scheduleGhost();
+      sr.textContent = '辅助已开启';
+    } else {
+      renderMirror();
+      updateUI();
+      sr.textContent = '辅助已关闭';
+    }
+    input.focus();
+  });
+
+  /* 发送：立即「发送中…」→ 750ms「已发送」并清空 → 1800ms 复位初始草稿 + 建议 */
+  function sendNow() {
+    if (phase !== 'idle') return;
+    clearDelay();
+    clearTimeout(sendTimer);
+    clearTimeout(resetTimer);
+    phase = 'sending';
+    sendLabel.textContent = '发送中…';
+    sendBtn.setAttribute('aria-label', '正在发送');
+    renderMirror();
+    updateUI();
+    sr.textContent = '正在发送';
+    sendTimer = setTimeout(() => {
+      sendTimer = 0;
+      phase = 'sent';
+      sendLabel.textContent = '已发送';
+      sendBtn.setAttribute('aria-label', '已发送');
+      input.value = '';
+      ghostOn = false;
+      dismissed = true;
+      undoSnapshot = null;
+      input.blur();
+      input.scrollTop = 0;
+      renderMirror();
+      syncScroll();
+      sr.textContent = '已发送';
+      resetTimer = setTimeout(resetAll, RESET_MS);
+      updateUI();
+    }, SEND_MS);
+  }
+  function resetAll() {
+    resetTimer = 0;
+    phase = 'idle';
+    sendLabel.textContent = '发送';
+    sendBtn.setAttribute('aria-label', '发送');
+    input.value = INITIAL;
+    undoSnapshot = null;
+    dismissed = false;
+    ghostOn = false;
+    clearDelay();
+    input.readOnly = false;
+    input.scrollTop = 0;
+    renderMirror();
+    syncScroll();
+    updateUI();
+    sr.textContent = '已恢复到初始草稿';
+    scheduleGhost();
+  }
+  sendBtn.addEventListener('click', sendNow);
+})();
+</script>
+</body>
+</html>

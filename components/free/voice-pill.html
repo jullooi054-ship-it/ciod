@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>声纹校时牌 · Voice Pill（原创结构变体）</title>
+<!--
+  原创变体：声纹校时牌（Voice Pill）
+  只参考公开演示的交互机制：点击/长按录音、向左展开胶囊、实时波形与计时、左滑取消、键盘开关。
+  结构改为 56px 双层票据：固定计时列 + 上排波形/下排独立取消轨 + 固定停止键；修复参考滑取消时文字重叠；文案、配色与代码从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.13);
+    --copper:#c08b55;
+    --ease:cubic-bezier(.23,1,.32,1);
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .vp{
+    position:relative;width:44px;height:56px;margin:0;padding:0;border:0;background:transparent;
+    color:var(--ink);font:inherit;cursor:pointer;outline:none;user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;touch-action:none;isolation:isolate;
+    transition:transform 160ms var(--ease);
+  }
+  .vp.is-pressed{transform:scale(.95)}
+  .vp:focus-visible .vp__cap{outline:1.5px solid var(--copper);outline-offset:3px}
+  .vp__cap{
+    position:absolute;inset:0 0 0 auto;width:44px;height:56px;overflow:hidden;
+    border-radius:14px;background:var(--surface);border:1px solid var(--line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 18px -12px rgba(0,0,0,.65);
+    transition:width 200ms var(--ease),border-color 180ms ease,background .16s ease;
+    pointer-events:none;
+  }
+  .vp:hover .vp__cap{background:#26201b}
+  .vp[data-state="recording"] .vp__cap{width:196px;border-color:rgba(192,139,85,calc(.16 + var(--cancel,0) * .68))}
+  .vp__inner{
+    position:absolute;top:-1px;right:-1px;width:196px;height:56px;padding:4px 0 4px 6px;
+    display:grid;grid-template-columns:36px minmax(0,1fr) 44px;gap:4px;align-items:center;
+  }
+  .vp__time{
+    display:grid;place-items:center;font-size:13px;font-weight:650;line-height:1;letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;color:var(--ink);opacity:0;
+    transition:opacity 200ms ease,filter 200ms ease,transform 240ms var(--ease);
+    transform:translateX(6px);filter:blur(2px);
+  }
+  .vp[data-state="recording"] .vp__time{opacity:1;filter:blur(0);transform:translateX(0)}
+  .vp__mid{
+    min-width:0;height:48px;display:flex;flex-direction:column;justify-content:center;gap:4px;
+    opacity:0;transform:translateX(6px);filter:blur(2px);pointer-events:none;
+    transition:opacity 200ms ease,filter 200ms ease,transform 240ms var(--ease);
+  }
+  .vp[data-state="recording"] .vp__mid{opacity:1;filter:blur(0);transform:translateX(0)}
+  .vp__wave{display:block;width:100%;height:26px}
+  .vp__cancel{display:flex;flex-direction:column;gap:3px;padding:0 2px}
+  .vp__clabel{display:flex;align-items:center;gap:3px;height:10px;font-size:9px;font-weight:600;line-height:1;letter-spacing:.02em;color:var(--muted);transition:color .14s ease}
+  .vp.is-cancelling .vp__clabel{color:var(--copper)}
+  .vp__clabel svg{flex:none}
+  .vp__rail{position:relative;height:3px;border-radius:2px;background:rgba(243,232,218,.13);overflow:hidden}
+  .vp__fill{position:absolute;left:0;top:0;bottom:0;width:0%;border-radius:2px;background:var(--copper);transition:width .04s linear}
+  .vp__stopcol{width:44px;height:48px;display:grid;place-items:center;position:relative}
+  .vp__glyph{
+    position:relative;width:36px;height:48px;border-radius:10px;display:grid;place-items:center;
+    background:rgba(243,232,218,.06);border:1px solid rgba(243,232,218,.1);color:#ead9c4;
+    transition:background .18s ease,border-color .18s ease,transform .16s var(--ease);
+  }
+  .vp[data-state="idle"]:hover .vp__glyph{background:rgba(243,232,218,.1);border-color:rgba(243,232,218,.18)}
+  .vp[data-state="idle"]:hover .vp__glyph svg{transform:scale(1.06)}
+  .vp__glyph svg{transition:opacity .12s ease,transform .18s var(--ease)}
+  .vp__sq{
+    position:absolute;width:22px;height:22px;border-radius:7px;background:var(--ink);
+    display:grid;place-items:center;opacity:0;transform:scale(.6);
+    transition:opacity .14s ease,transform .2s var(--ease);
+    box-shadow:0 2px 5px rgba(0,0,0,.35);
+  }
+  .vp__sq::before{content:"";width:8px;height:8px;border-radius:2px;background:#211b17}
+  .vp[data-state="recording"] .vp__glyph{background:rgba(192,139,85,.16);border-color:rgba(192,139,85,.42)}
+  .vp[data-state="recording"] .vp__glyph svg{opacity:0;transform:scale(.75)}
+  .vp[data-state="recording"] .vp__sq{opacity:1;transform:scale(1)}
+  .vp.is-pressed .vp__glyph{transform:scale(.94)}
+  @media (prefers-reduced-motion:reduce){
+    .vp,.vp__cap,.vp__time,.vp__mid,.vp__glyph,.vp__sq,.vp__fill{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <button class="vp" id="vp" type="button" aria-label="开始语音输入" aria-pressed="false" data-state="idle">
+    <span class="vp__cap" aria-hidden="true">
+      <span class="vp__inner">
+        <span class="vp__time" id="vpTime">0:00</span>
+        <span class="vp__mid">
+          <canvas class="vp__wave" id="vpWave"></canvas>
+          <span class="vp__cancel">
+            <span class="vp__clabel">
+              <svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg>
+              左滑取消
+            </span>
+            <span class="vp__rail"><i class="vp__fill" id="vpFill"></i></span>
+          </span>
+        </span>
+        <span class="vp__stopcol">
+          <span class="vp__glyph">
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="7.2" y="2.6" width="5.6" height="9.4" rx="2.8"/><path d="M4.6 9.4a5.4 5.4 0 0 0 10.8 0M10 14.8v2.6M7.4 17.4h5.2"/></svg>
+            <span class="vp__sq"></span>
+          </span>
+        </span>
+      </span>
+    </span>
+  </button>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('vp');
+  const timeEl = document.getElementById('vpTime');
+  const waveEl = document.getElementById('vpWave');
+  const fillEl = document.getElementById('vpFill');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const LOOP = 4.8;
+  const EVENTS = [
+    [0.18,0.16,0.85],[0.42,0.12,0.65],[0.66,0.18,0.95],[1.12,0.14,0.8],[1.38,0.20,0.9],
+    [1.72,0.10,0.55],[2.08,0.22,0.95],[2.34,0.12,0.7],[2.72,0.16,0.85],[3.18,0.20,1],
+    [3.48,0.10,0.55],[3.86,0.18,0.85],[4.32,0.12,0.7]
+  ];
+  const SAMPLE_TIME = 1 / 15;
+  const WAVE_MAX = 80;
+  const SLIDE_MIN = 4;
+  const CANCEL_DIST = 64;
+  const PULL_MAX = 88;
+
+  const state = {
+    listening:false, pointerId:null, ownPress:false, downX:0, downAt:0, sliding:false,
+    hist:[], tick:0, acc:0, startedAt:0, last:0, env:0, t0:0, raf:0
+  };
+
+  const simulated = t => {
+    const u = ((t % LOOP) + LOOP) % LOOP;
+    let a = 0.05;
+    for (const [s, d, p] of EVENTS) {
+      const x = (u - s) / d;
+      if (x >= 0 && x <= 1) a = Math.max(a, p * 0.5 * (1 - Math.cos(2 * Math.PI * x)));
+    }
+    return a * (0.72 + 0.28 * Math.abs(Math.sin(2 * Math.PI * 6.4 * u)));
+  };
+
+  function drawWave(level, dt) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = waveEl.getBoundingClientRect();
+    const W = Math.max(1, Math.round(rect.width * dpr));
+    const H = Math.max(1, Math.round(rect.height * dpr));
+    if (waveEl.width !== W || waveEl.height !== H) { waveEl.width = W; waveEl.height = H; }
+    const ctx = waveEl.getContext('2d'); if (!ctx) return;
+    state.acc = Math.max(state.acc, level);
+    state.tick += dt;
+    if (state.tick >= SAMPLE_TIME) {
+      state.tick %= SAMPLE_TIME;
+      state.hist.push(state.acc); state.acc = 0;
+      if (state.hist.length > WAVE_MAX) state.hist.shift();
+    }
+    const bw = 2 * dpr, step = 3 * dpr, shift = (state.tick / SAMPLE_TIME) * step;
+    ctx.clearRect(0, 0, W, H);
+    for (let i = 0; i < state.hist.length; i++) {
+      const v = state.hist[state.hist.length - 1 - i];
+      const x = W - (i + 1) * step - shift;
+      if (x + bw < 0) break;
+      const h = Math.max(bw, (0.1 + 0.9 * v) * H);
+      const t = Math.min(1, Math.max(0, (x + bw / 2) / (W * 0.5)));
+      const fade = t * t * (3 - 2 * t);
+      ctx.globalAlpha = (0.35 + 0.65 * v) * fade;
+      ctx.fillStyle = '#f3e8da';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, (H - h) / 2, bw, h, bw / 2);
+      else ctx.rect(x, (H - h) / 2, bw, h);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(now) {
+    if (!state.listening) { state.raf = 0; return; }
+    const dt = Math.min((now - state.last) / 1000, 0.05);
+    state.last = now;
+    const target = simulated((now - state.t0) / 1000);
+    const tau = (target > state.env ? 40 : 240) / 1000;
+    state.env += (target - state.env) * (1 - Math.exp(-dt / tau));
+    const secTotal = Math.floor((now - state.startedAt) / 1000);
+    const text = `${Math.floor(secTotal / 60)}:${String(secTotal % 60).padStart(2, '0')}`;
+    if (timeEl.textContent !== text) timeEl.textContent = text;
+    drawWave(state.env, dt);
+    state.raf = requestAnimationFrame(frame);
+  }
+
+  function setCancel(progress) {
+    root.style.setProperty('--cancel', progress.toFixed(3));
+    fillEl.style.width = Math.round(progress * 100) + '%';
+    root.classList.toggle('is-cancelling', progress > 0.001);
+  }
+  function resetSlide() {
+    state.sliding = false;
+    root.removeAttribute('data-sliding');
+    setCancel(0);
+  }
+
+  function start() {
+    if (state.listening) return;
+    const now = performance.now();
+    state.listening = true;
+    state.hist = Array(WAVE_MAX).fill(0);
+    state.tick = 0; state.acc = 0; state.env = 0;
+    state.startedAt = now; state.t0 = now; state.last = now;
+    state.sliding = false;
+    setCancel(0);
+    timeEl.textContent = '0:00';
+    root.dataset.state = 'recording';
+    root.setAttribute('aria-pressed', 'true');
+    root.setAttribute('aria-label', '停止录音');
+    // 初始化画布尺寸
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = waveEl.getBoundingClientRect();
+    if (rect.width) { waveEl.width = Math.round(rect.width * dpr); waveEl.height = Math.round(rect.height * dpr); }
+    state.raf = requestAnimationFrame(frame);
+  }
+
+  function end() {
+    if (!state.listening) return;
+    state.listening = false;
+    cancelAnimationFrame(state.raf); state.raf = 0;
+    root.dataset.state = 'idle';
+    root.setAttribute('aria-pressed', 'false');
+    root.setAttribute('aria-label', '开始语音输入');
+    resetSlide();
+  }
+
+  root.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.isPrimary || state.pointerId !== null) return;
+    state.pointerId = e.pointerId;
+    state.downX = e.clientX; state.downAt = performance.now();
+    try { root.setPointerCapture(e.pointerId); } catch {}
+    root.classList.add('is-pressed');
+    state.ownPress = !state.listening;
+    if (!state.listening) start();
+  });
+
+  root.addEventListener('pointermove', e => {
+    if (state.pointerId !== e.pointerId || !state.ownPress || !state.listening) return;
+    const dx = e.clientX - state.downX;
+    if (!state.sliding && dx > -SLIDE_MIN) return;
+    if (!state.listening) return;
+    state.sliding = true;
+    root.setAttribute('data-sliding', '');
+    const pull = Math.min(PULL_MAX, Math.max(0, -dx));
+    const progress = Math.min(1, pull / CANCEL_DIST);
+    setCancel(progress);
+    if (progress >= 1) {
+      resetSlide();
+      end();
+    }
+  });
+
+  function finishPointer(e) {
+    if (e.pointerId !== state.pointerId) return;
+    state.pointerId = null;
+    root.classList.remove('is-pressed');
+    const held = performance.now() - state.downAt;
+    const wasSliding = state.sliding;
+    if (wasSliding) resetSlide();
+    try { if (root.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId); } catch {}
+    if (!state.listening) return;
+    if (e.type === 'pointercancel') { end(); return; }
+    if (state.ownPress) {
+      if (held >= 300) end();
+    } else {
+      end();
+    }
+  }
+  root.addEventListener('pointerup', finishPointer);
+  root.addEventListener('pointercancel', finishPointer);
+  root.addEventListener('lostpointercapture', e => {
+    if (state.pointerId === e.pointerId) finishPointer(e);
+  });
+
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { if (state.listening) { e.preventDefault(); end(); } return; }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (state.listening) end(); else start();
+    }
+  });
+  root.addEventListener('click', e => {
+    if (e.detail === 0 && state.pointerId === null && !e.nativeEvent.pointerType) {
+      if (state.listening) end(); else start();
+    }
+  });
+  root.addEventListener('contextmenu', e => e.preventDefault());
+
+  window.addEventListener('blur', () => { if (state.listening && state.pointerId === null) end(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state.listening) end(); });
+})();
+</script>
+</body>
+</html>

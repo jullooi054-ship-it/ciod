@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>章目书脊 · Chapter Rail（原创结构变体）</title>
+<!--
+  原创结构变体：章目书脊（Chapter Rail）
+  只参考公开演示的交互机制：240s 六章、悬停预览跟随且不改值、1s 步进、5px 靠章磁吸、弹簧、键盘。
+  结构改为上 16px 带序号章片轨 + 14×20 书签扣，下书脊信息栏；图片为原创内联 SVG 山景，代码与主题从零原创。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  :root{
+    --host-bg:transparent;
+    --surface:#211b17;
+    --surface-2:#2a221d;
+    --inset:#181310;
+    --ink:#f3e8da;
+    --muted:rgba(243,232,218,.6);
+    --line:rgba(243,232,218,.13);
+    --copper:#c08b55;
+    --copper-hi:#e6c39a;
+  }
+  body{background:var(--host-bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .stage{width:100%;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--host-bg)}
+  .cr{
+    position:relative;width:min(366px,100%);padding:13px 16px 13px;border-radius:20px;color:var(--ink);
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 28px -18px rgba(0,0,0,.55);
+    user-select:none;-webkit-user-select:none;font-variant-numeric:tabular-nums;outline:none;
+  }
+  .cr.is-key{outline:2px solid rgba(230,195,154,.75);outline-offset:3px}
+  /* 轨道 */
+  .cr__rail{
+    position:relative;height:48px;cursor:pointer;touch-action:pan-y;outline:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .cr__seg{
+    position:absolute;top:50%;transform:translateY(-50%);height:16px;border-radius:6px;overflow:hidden;
+    background:rgba(243,232,218,.09);box-shadow:inset 0 0 0 1px rgba(243,232,218,.07);
+    pointer-events:none;transition:height 140ms ease,box-shadow 140ms ease,background 140ms ease;
+  }
+  .cr__seg.is-hot{height:20px;background:rgba(243,232,218,.12);box-shadow:inset 0 0 0 1px rgba(230,195,154,.3)}
+  .cr__prog{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#a97644,#d09a63);z-index:1}
+  .cr__ghost{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(243,232,218,.3);z-index:2}
+  .cr__no{
+    position:absolute;left:4px;top:50%;transform:translateY(-50%);z-index:3;padding:2px 2.5px;border-radius:3px;
+    font-size:7.5px;font-weight:700;line-height:1;letter-spacing:.02em;color:rgba(243,232,218,.92);
+    background:rgba(20,15,12,.64);box-shadow:inset 0 0 0 1px rgba(243,232,218,.08);
+  }
+  .cr__thumb{
+    position:absolute;top:50%;left:0;width:14px;height:20px;z-index:4;pointer-events:none;
+    background:linear-gradient(180deg,#e9c79f,#bf8952);
+    clip-path:polygon(0 0,100% 0,100% 74%,50% 100%,0 74%);
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));
+    transform:translate(-50%,-50%) scale(1);
+    transition:transform 240ms cubic-bezier(.34,1.5,.64,1);
+    will-change:left,transform;
+  }
+  .cr__thumb.is-live{transform:translate(-50%,-50%) scale(1.21)}
+  .cr__marker{
+    position:absolute;top:50%;width:2px;height:21px;border-radius:2px;background:rgba(243,232,218,.78);
+    z-index:3;pointer-events:none;opacity:0;transform:translate(-50%,-50%);transition:opacity 100ms ease;
+  }
+  .cr__marker.is-on{opacity:1}
+  /* 书脊栏 */
+  .cr__spine{display:flex;align-items:center;gap:9px;height:34px;margin-top:6px;padding:0 1px}
+  .cr__curart{flex:none;width:34px;height:24px;border-radius:7px;overflow:hidden;background:var(--inset);box-shadow:inset 0 0 0 1px rgba(243,232,218,.14)}
+  .cr__curart svg{display:block;width:100%;height:100%}
+  .cr__title{font-size:13.5px;line-height:1.2;font-weight:640;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cr__title.is-swap{animation:cr-title 160ms ease-out}
+  @keyframes cr-title{from{opacity:.45;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .cr__time{margin-left:auto;flex:none;white-space:nowrap;font-size:12.5px;letter-spacing:-.01em;color:var(--muted)}
+  .cr__time b{font-weight:640;color:var(--ink)}
+  .cr__total{opacity:.62}
+  /* 预览胶片格 */
+  .cr__preview{
+    position:absolute;bottom:calc(100% + 9px);left:74px;width:148px;padding:5px;border-radius:14px;z-index:5;
+    background:var(--surface-2);border:1px solid rgba(243,232,218,.14);
+    box-shadow:0 12px 24px -12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);
+    pointer-events:none;opacity:0;visibility:hidden;transform-origin:50% 100%;
+    transform:translate(-50%,6px) scale(.95);
+    transition:opacity 140ms ease,transform 140ms ease,visibility 0s linear 140ms;
+    will-change:left,transform;
+  }
+  .cr__preview.is-on{
+    opacity:1;visibility:visible;transform:translate(-50%,0) scale(1);
+    transition:opacity 150ms ease-out,transform 150ms ease-out,visibility 0s;
+  }
+  .cr__crop{aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:var(--inset);box-shadow:inset 0 0 0 1px rgba(243,232,218,.08)}
+  .cr__pimg{width:100%;height:100%;transform-origin:50% 50%}
+  .cr__pimg svg{display:block;width:100%;height:100%}
+  .cr__pimg.is-swap{animation:cr-img 180ms ease-out}
+  @keyframes cr-img{from{opacity:.35;transform:scale(1.04)}to{opacity:1;transform:scale(1)}}
+  .cr__pline{display:flex;align-items:center;gap:5px;padding:7px 5px 3px;font-size:11.5px;line-height:1.3;letter-spacing:-.01em}
+  .cr__ptitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:620}
+  .cr__pno{flex:none;padding:1.5px 3.5px;border-radius:4px;background:rgba(192,139,85,.2);color:var(--copper-hi);font-size:8.5px;font-weight:700;line-height:1.2}
+  .cr__pclock{flex:none;margin-left:auto;font-size:10.5px;color:var(--muted)}
+  @media (max-width:420px){
+    .stage{padding:20px 16px}
+    .cr{padding:12px 13px;border-radius:19px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .cr__seg,.cr__thumb,.cr__marker,.cr__preview,.cr__title,.cr__pimg{transition:none;animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="cr" id="cr" aria-label="章目书脊">
+    <div class="cr__preview" id="crPreview" aria-hidden="true">
+      <div class="cr__crop"><div class="cr__pimg" id="crPImg"></div></div>
+      <div class="cr__pline">
+        <span class="cr__ptitle" id="crPTitle">晨光</span>
+        <span class="cr__pno" id="crPNo">01</span>
+        <span class="cr__pclock" id="crPClock">0:00</span>
+      </div>
+    </div>
+    <div class="cr__rail" id="crRail" role="slider" tabindex="0" aria-label="章节播放位置" aria-valuemin="0" aria-valuemax="240" aria-valuenow="53" aria-valuetext="花期，0:53 / 4:00">
+      <div id="crSegs"></div>
+      <span class="cr__marker" id="crMarker" aria-hidden="true"></span>
+      <span class="cr__thumb" id="crThumb" aria-hidden="true"></span>
+    </div>
+    <div class="cr__spine">
+      <div class="cr__curart" id="crCurArt" aria-hidden="true"></div>
+      <span class="cr__title" id="crCurTitle">花期</span>
+      <span class="cr__time"><b id="crCurTime">0:53</b><span class="cr__total"> / 4:00</span></span>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('cr');
+  const rail = document.getElementById('crRail');
+  const segsBox = document.getElementById('crSegs');
+  const thumb = document.getElementById('crThumb');
+  const marker = document.getElementById('crMarker');
+  const preview = document.getElementById('crPreview');
+  const pImg = document.getElementById('crPImg');
+  const pTitle = document.getElementById('crPTitle');
+  const pNo = document.getElementById('crPNo');
+  const pClock = document.getElementById('crPClock');
+  const curArt = document.getElementById('crCurArt');
+  const curTitle = document.getElementById('crCurTitle');
+  const curTime = document.getElementById('crCurTime');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const TOTAL = 240;
+  const PARTS = [
+    { no:'01', title:'晨光', start:0,   art:'dawn' },
+    { no:'02', title:'花期', start:30,  art:'bloom' },
+    { no:'03', title:'码头', start:82,  art:'pier' },
+    { no:'04', title:'蓝调', start:128, art:'blue' },
+    { no:'05', title:'入夜', start:184, art:'night' },
+    { no:'06', title:'月升', start:212, art:'moon' }
+  ];
+
+  // 六张原创内联 SVG 山景（无外部素材、无渐变 id 冲突）
+  const ART = {
+    dawn: `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="160" height="90" fill="#d7a67c"/>
+      <rect y="26" width="160" height="24" fill="#e8bd92" opacity=".7"/>
+      <rect y="48" width="160" height="42" fill="#c48c68"/>
+      <circle cx="112" cy="34" r="16" fill="#f6dfb9" opacity=".35"/>
+      <circle cx="112" cy="34" r="11" fill="#f8e9cc"/>
+      <polygon points="0,62 26,44 48,57 74,36 102,60 126,46 160,64 160,90 0,90" fill="#7b5a47"/>
+      <polygon points="0,72 34,56 62,68 90,50 122,70 160,56 160,90 0,90" fill="#543d31"/>
+      <polygon points="0,84 42,70 82,82 120,68 160,82 160,90 0,90" fill="#2c211b"/>
+      <rect y="58" width="160" height="5" fill="#f3d9b5" opacity=".22"/>
+      <path d="M18 32l7-3 7 3M36 27l5-2 5 2" stroke="#5a4033" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".6"/>
+    </svg>`,
+    bloom: `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="160" height="90" fill="#b9796d"/>
+      <rect y="30" width="160" height="60" fill="#a2605b"/>
+      <circle cx="42" cy="26" r="12" fill="#f2c6a6" opacity=".8"/>
+      <polygon points="0,58 34,38 58,52 88,32 120,56 160,42 160,90 0,90" fill="#7b4a4c"/>
+      <polygon points="0,70 30,56 64,68 98,50 132,68 160,60 160,90 0,90" fill="#553237"/>
+      <polygon points="0,84 50,72 96,84 132,74 160,84 160,90 0,90" fill="#2e1e22"/>
+      <g fill="#f4c9b4" opacity=".82">
+        <circle cx="18" cy="74" r="2.2"/><circle cx="27" cy="80" r="1.6"/><circle cx="43" cy="77" r="2"/>
+        <circle cx="58" cy="82" r="1.5"/><circle cx="74" cy="76" r="2.1"/><circle cx="92" cy="83" r="1.6"/>
+        <circle cx="108" cy="77" r="2"/><circle cx="124" cy="82" r="1.5"/><circle cx="140" cy="76" r="2.1"/>
+        <circle cx="151" cy="84" r="1.5"/><circle cx="66" cy="68" r="1.4"/><circle cx="118" cy="67" r="1.4"/>
+      </g>
+      <path d="M104 24l6-2 6 2M121 30l3-1 3 1" stroke="#5c3838" stroke-width="1.2" fill="none" stroke-linecap="round" opacity=".6"/>
+    </svg>`,
+    pier: `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="160" height="90" fill="#24343b"/>
+      <rect y="28" width="160" height="16" fill="#b77e5c" opacity=".55"/>
+      <rect y="40" width="160" height="50" fill="#1b2b32"/>
+      <circle cx="116" cy="38" r="9" fill="#e8b177"/>
+      <polygon points="0,42 32,30 56,40 84,28 112,42 136,34 160,44 160,46 0,46" fill="#2c3a3b"/>
+      <rect y="46" width="160" height="44" fill="#1a2a31"/>
+      <g fill="#d9a377" opacity=".55">
+        <rect x="98" y="50" width="34" height="1.4" rx=".7"/><rect x="104" y="55" width="24" height="1.2" rx=".6"/>
+        <rect x="110" y="60" width="16" height="1.2" rx=".6"/><rect x="114" y="65" width="10" height="1" rx=".5"/>
+      </g>
+      <rect x="0" y="74" width="160" height="16" fill="#11181c"/>
+      <g fill="#0e1113">
+        <rect x="16" y="58" width="4" height="32"/><rect x="36" y="62" width="3.5" height="28"/>
+        <rect x="54" y="58" width="4" height="32"/><rect x="74" y="64" width="3.5" height="26"/>
+        <rect x="96" y="60" width="4" height="30"/><rect x="0" y="56" width="88" height="4"/>
+        <rect x="120" y="66" width="3.5" height="24"/>
+      </g>
+      <path d="M32 22l5-2 5 2M48 28l4-1.5 4 1.5" stroke="#11181c" stroke-width="1.2" fill="none" stroke-linecap="round" opacity=".5"/>
+    </svg>`,
+    blue: `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="160" height="90" fill="#1d2737"/>
+      <rect y="40" width="160" height="50" fill="#16202c"/>
+      <circle cx="120" cy="23" r="10" fill="#eadfca" opacity=".18"/>
+      <circle cx="120" cy="23" r="7" fill="#e9dfcb"/>
+      <g fill="#f0e6d3" opacity=".65">
+        <circle cx="18" cy="16" r="1"/><circle cx="34" cy="28" r=".8"/><circle cx="52" cy="12" r="1.1"/>
+        <circle cx="74" cy="24" r=".8"/><circle cx="92" cy="14" r=".9"/><circle cx="144" cy="34" r=".8"/>
+      </g>
+      <polygon points="0,60 28,36 54,54 84,30 112,56 138,42 160,58 160,90 0,90" fill="#2b3d51"/>
+      <polygon points="0,70 36,52 68,66 100,46 132,68 160,58 160,90 0,90" fill="#1b293a"/>
+      <polygon points="0,82 44,70 88,82 126,72 160,82 160,90 0,90" fill="#0f1620"/>
+      <rect y="64" width="160" height="3" fill="#dfd4bf" opacity=".14"/>
+      <rect x="108" y="66" width="24" height="1.3" rx=".6" fill="#e9dfcb" opacity=".4"/>
+      <rect x="113" y="71" width="14" height="1.2" rx=".6" fill="#e9dfcb" opacity=".28"/>
+    </svg>`,
+    night: `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="160" height="90" fill="#17151f"/>
+      <rect y="34" width="160" height="56" fill="#14121a"/>
+      <g fill="#f1e4cd" opacity=".62">
+        <circle cx="16" cy="14" r="1"/><circle cx="38" cy="22" r=".8"/><circle cx="62" cy="10" r="1.1"/>
+        <circle cx="86" cy="20" r=".8"/><circle cx="108" cy="12" r="1"/><circle cx="132" cy="26" r=".8"/><circle cx="148" cy="10" r=".7"/>
+      </g>
+      <polygon points="0,62 30,40 58,58 90,36 120,58 144,46 160,60 160,90 0,90" fill="#2a2331"/>
+      <polygon points="0,74 38,58 72,72 106,54 140,72 160,66 160,90 0,90" fill="#1b1621"/>
+      <polygon points="0,86 48,76 92,86 128,78 160,86 160,90 0,90" fill="#0e0b11"/>
+      <g fill="#e8b06a">
+        <rect x="68" y="74" width="3.2" height="3.2" rx=".6"/><rect x="74" y="76" width="2.6" height="2.6" rx=".5"/>
+        <rect x="112" y="78" width="3" height="3" rx=".6"/><rect x="34" y="79" width="2.8" height="2.8" rx=".5"/>
+      </g>
+      <mask id="night-win"><rect width="160" height="90" fill="#fff"/></mask>
+    </svg>`,
+    moon: `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="160" height="90" fill="#241d2a"/>
+      <rect y="34" width="160" height="56" fill="#1c1622"/>
+      <circle cx="104" cy="32" r="23" fill="#f1e2c8" opacity=".12"/>
+      <circle cx="104" cy="32" r="15" fill="#f3e7d1"/>
+      <circle cx="98" cy="28" r="3" fill="#e3d3b9" opacity=".55"/><circle cx="109" cy="37" r="2" fill="#e3d3b9" opacity=".45"/>
+      <g fill="#f2e6d2" opacity=".55">
+        <circle cx="22" cy="16" r=".9"/><circle cx="44" cy="26" r=".8"/><circle cx="64" cy="12" r="1"/>
+        <circle cx="136" cy="18" r=".8"/><circle cx="148" cy="30" r=".7"/>
+      </g>
+      <polygon points="0,62 26,44 52,58 80,42 108,60 134,48 160,62 160,90 0,90" fill="#3c3042"/>
+      <polygon points="0,74 36,62 70,74 104,60 138,74 160,68 160,90 0,90" fill="#261e2d"/>
+      <polygon points="0,86 52,78 100,86 132,80 160,86 160,90 0,90" fill="#15101b"/>
+      <g fill="#e2cdb1" opacity=".4">
+        <rect x="90" y="65" width="28" height="1.3" rx=".6"/><rect x="96" y="70" width="18" height="1.2" rx=".6"/>
+        <rect x="100" y="75" width="11" height="1" rx=".5"/>
+      </g>
+    </svg>`
+  };
+  // 去掉未使用的 mask，保持结构干净
+  ART.night = ART.night.replace(/<mask[^>]*>.*?<\/mask>/s, '');
+
+  const round = v => Math.round(v * 1000) / 1000;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(v, lo));
+  const pct = s => 100 * clamp(s, 0, TOTAL) / TOTAL;
+  const clock = s => {
+    const n = Math.max(0, Math.floor(s + 1e-6));
+    return `${Math.floor(n / 60)}:${String(n % 60).padStart(2,'0')}`;
+  };
+  const at = s => PARTS.reduce((cur, c, i) => (c.start <= s ? i : cur), 0);
+
+  // 生成章片
+  PARTS.forEach((p, i) => {
+    const next = PARTS[i + 1];
+    const span = (next ? next.start : TOTAL) - p.start;
+    const seg = document.createElement('div');
+    seg.className = 'cr__seg';
+    seg.dataset.i = String(i);
+    seg.style.left = `calc(${p.start / TOTAL * 100}% + ${i ? 2 : 0}px)`;
+    seg.style.width = `calc(${span / TOTAL * 100}% - ${(i ? 2 : 0) + (next ? 2 : 0)}px)`;
+    seg.innerHTML = `<span class="cr__ghost"></span><span class="cr__prog"></span><span class="cr__no">${p.no}</span>`;
+    segsBox.appendChild(seg);
+  });
+  const segEls = [...segsBox.querySelectorAll('.cr__seg')];
+
+  let time = 53, hover = null, focusFlag = false, dragId = null;
+  let shownIndex = -1, previewIndex = -1, hasPreviewed = false;
+  let fx = pct(time), fv = 0, fTarget = fx, fRaf = 0, fLast = 0;
+  const K = 580, C = 39, M = 0.72;
+
+  // 预览跟手弹簧（与参考同参数：580 / 39 / 0.72）
+  function stopSpring(){ if (fRaf) cancelAnimationFrame(fRaf); fRaf = 0; fv = 0; }
+  function kickSpring(){
+    if (reduced) { fx = fTarget; fv = 0; placePreview(); return; }
+    if (!fRaf) { fLast = performance.now(); fRaf = requestAnimationFrame(stepSpring); }
+  }
+  function stepSpring(now){
+    const dt = Math.min(0.032, Math.max(0.001, (now - fLast) / 1000));
+    fLast = now;
+    for (let s = 0; s < 2; s++) {
+      const h = dt / 2, a = (-K * (fx - fTarget) - C * fv) / M;
+      fv += a * h; fx += fv * h;
+    }
+    placePreview();
+    if (Math.abs(fx - fTarget) < 0.02 && Math.abs(fv) < 0.08) {
+      fx = fTarget; fv = 0; fRaf = 0; placePreview(); return;
+    }
+    fRaf = requestAnimationFrame(stepSpring);
+  }
+  function placePreview(){
+    const rr = rail.getBoundingClientRect(), cr = root.getBoundingClientRect();
+    if (!rr.width || !cr.width) return;
+    const half = 74;
+    const center = (fx / 100) * rr.width + (rr.left - cr.left);
+    preview.style.left = clamp(center, half, cr.width - half) + 'px';
+  }
+
+  function previewAt(seconds){
+    const wasHover = hover !== null;
+    hover = seconds;
+    const target = pct(seconds);
+    if (reduced || !wasHover) { stopSpring(); fx = target; fv = 0; }
+    fTarget = target;
+    placePreview();
+    if (!reduced && wasHover) kickSpring();
+    render();
+  }
+  function clearPreview(){
+    hover = null; stopSpring();
+    render();
+  }
+
+  function render(){
+    const idx = at(time);
+    const peek = clamp(hover === null ? time : hover, 0, TOTAL);
+    const peekIdx = at(peek);
+    const live = hover !== null || focusFlag;
+    root.classList.toggle('is-key', focusFlag);
+
+    if (idx !== shownIndex) {
+      curArt.innerHTML = ART[PARTS[idx].art];
+      curTitle.textContent = PARTS[idx].title;
+      if (shownIndex !== -1) {
+        curTitle.classList.remove('is-swap'); void curTitle.offsetWidth; curTitle.classList.add('is-swap');
+      }
+      shownIndex = idx;
+    }
+    curTime.textContent = clock(time);
+    rail.setAttribute('aria-valuenow', String(time));
+    rail.setAttribute('aria-valuetext', `${PARTS[idx].title}，${clock(time)} / ${clock(TOTAL)}`);
+
+    segEls.forEach((el, i) => {
+      const p = PARTS[i], next = PARTS[i + 1];
+      const span = (next ? next.start : TOTAL) - p.start;
+      const hot = live && peekIdx === i;
+      el.classList.toggle('is-hot', hot);
+      el.querySelector('.cr__prog').style.width = (100 * clamp((time - p.start) / span, 0, 1)) + '%';
+      const ghost = el.querySelector('.cr__ghost');
+      ghost.style.width = hot ? (100 * clamp((peek - p.start) / span, 0, 1)) + '%' : '0%';
+    });
+
+    const tp = pct(time);
+    thumb.style.left = tp + '%';
+    thumb.classList.toggle('is-live', live && !reduced);
+
+    const markerOn = hover !== null;
+    marker.classList.toggle('is-on', markerOn);
+    if (markerOn) marker.style.left = pct(hover) + '%';
+
+    // 预览显隐与内容
+    const on = live;
+    preview.classList.toggle('is-on', on);
+    preview.setAttribute('aria-hidden', on ? 'false' : 'true');
+    if (focusFlag && hover === null) { stopSpring(); fx = pct(time); fv = 0; fTarget = fx; placePreview(); }
+    if (on) {
+      const p = PARTS[peekIdx];
+      pTitle.textContent = p.title;
+      pNo.textContent = p.no;
+      pClock.textContent = clock(peek);
+      if (previewIndex !== peekIdx) {
+        pImg.innerHTML = ART[p.art];
+        if (hasPreviewed) {
+          pImg.classList.remove('is-swap'); void pImg.offsetWidth; pImg.classList.add('is-swap');
+        }
+        previewIndex = peekIdx;
+      }
+      hasPreviewed = true;
+    } else {
+      previewIndex = -1;
+    }
+  }
+
+  function seek(seconds){
+    const next = clamp(seconds, 0, TOTAL);
+    if (next === time) return;
+    time = next;
+    render();
+  }
+
+  function locate(e){
+    const rect = rail.getBoundingClientRect();
+    const x = clamp((e.clientX - rect.left) / rect.width, 0, 1) * TOTAL;
+    if (x === TOTAL || x === 0) return x;
+    const near = PARTS.find(c => Math.abs(x - c.start) * rect.width / TOTAL < 5);
+    return near ? near.start : clamp(Math.round(x), 0, TOTAL);
+  }
+
+  rail.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    dragId = e.pointerId;
+    try { rail.setPointerCapture(e.pointerId); } catch {}
+    rail.focus({ preventScroll: true });
+    focusFlag = false;
+    const next = locate(e);
+    previewAt(next);
+    seek(next);
+  });
+  rail.addEventListener('pointermove', e => {
+    if (!e.isPrimary) return;
+    const next = locate(e);
+    if (e.pointerType !== 'touch' || dragId === e.pointerId) previewAt(next);
+    if (dragId === e.pointerId) seek(next);
+  });
+  rail.addEventListener('pointerleave', () => {
+    if (dragId === null) clearPreview();
+  });
+  rail.addEventListener('pointerup', e => {
+    if (dragId !== e.pointerId) return;
+    dragId = null;
+    seek(locate(e));
+    if (e.pointerType !== 'mouse') clearPreview();
+  });
+  const cancel = e => {
+    if (dragId === e.pointerId) { dragId = null; clearPreview(); }
+  };
+  rail.addEventListener('pointercancel', cancel);
+  rail.addEventListener('lostpointercapture', cancel);
+
+  rail.addEventListener('focus', () => {
+    focusFlag = rail.matches(':focus-visible');
+    render();
+  });
+  rail.addEventListener('blur', () => {
+    focusFlag = false;
+    render();
+  });
+  rail.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      focusFlag = false; clearPreview();
+      return;
+    }
+    const idx = at(time);
+    const map = {
+      ArrowLeft: time - 1, ArrowRight: time + 1, ArrowUp: time + 1, ArrowDown: time - 1,
+      Home: 0, End: TOTAL,
+      PageUp: PARTS[Math.min(PARTS.length - 1, idx + 1)].start,
+      PageDown: PARTS[Math.max(0, idx - 1)].start
+    };
+    if (!Object.prototype.hasOwnProperty.call(map, e.key)) return;
+    e.preventDefault();
+    const next = clamp(+map[e.key].toFixed(5), 0, TOTAL);
+    hover = null; stopSpring();
+    focusFlag = true;
+    fx = pct(next); fv = 0; fTarget = fx;
+    time = next;
+    render();
+  });
+
+  window.addEventListener('resize', () => placePreview());
+  render();
+  placePreview();
+})();
+</script>
+</body>
+</html>
